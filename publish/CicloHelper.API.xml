@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>CicloHelper.API</name>
+    </assembly>
+    <members>
+        <member name="M:CicloHelper.API.Controllers.AuthController.GetAltchaChallenge(System.Threading.CancellationToken)">
+            <summary>
+            Generates a new ALTCHA challenge for the frontend.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.API.Controllers.AuthController.RequestEmailCode(CicloHelper.Contracts.Authentication.RequestEmailCodeRequest,System.Threading.CancellationToken)">
+            <summary>
+            Requests a verification code to be sent to the user's email.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.API.Controllers.AuthController.VerifyEmailCode(CicloHelper.Contracts.Authentication.VerifyEmailCodeRequest,System.Threading.CancellationToken)">
+            <summary>
+            Verifies the email verification code.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.API.Controllers.AuthController.Logout(System.Threading.CancellationToken)">
+            <summary>
+            Logs out the current user.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.API.Controllers.AuthController.GetSession(System.Threading.CancellationToken)">
+            <summary>
+            Gets the current session information.
+            </summary>
+        </member>
+        <member name="T:Program">
+            <summary>
+            Auto-generated public partial Program class for top-level statement apps.
+            </summary>
+        </member>
+    </members>
+</doc>

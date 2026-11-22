@@ -44,6 +44,9 @@ RUN dotnet publish CicloHelper.API.csproj -c Release -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
+# Install wget for healthcheck
+RUN apt-get update && apt-get install -y wget && rm -rf /var/lib/apt/lists/*
+
 # Non-root user para segurança
 RUN useradd --no-create-home --shell /bin/false appuser && chown -R appuser:appuser /app
 USER appuser
@@ -55,8 +58,8 @@ COPY --from=build /app/publish .
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 8080
 
-# Health check
+# Health check - use wget which is now installed
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:8080/health/live || exit 1
+  CMD wget -q --spider http://localhost:8080/health/live || exit 1
 
 ENTRYPOINT ["dotnet", "CicloHelper.API.dll"]

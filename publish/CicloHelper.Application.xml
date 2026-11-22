@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>CicloHelper.Application</name>
+    </assembly>
+    <members>
+        <member name="T:CicloHelper.Application.Authentication.IAltchaService">
+            <summary>
+            Interface for ALTCHA challenge generation and validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Application.Authentication.IAltchaService.GenerateChallengeAsync(System.Threading.CancellationToken)">
+            <summary>
+            Generates a new ALTCHA challenge for the frontend to solve.
+            </summary>
+            <param name="cancellationToken">Cancellation token.</param>
+            <returns>Challenge data including challenge, salt, algorithm, and signature.</returns>
+        </member>
+        <member name="M:CicloHelper.Application.Authentication.IAltchaService.ValidateAsync(CicloHelper.Contracts.Authentication.AltchaPayload,System.Threading.CancellationToken)">
+            <summary>
+            Validates an ALTCHA solution payload from the frontend.
+            </summary>
+            <param name="payload">The ALTCHA payload to validate.</param>
+            <param name="cancellationToken">Cancellation token.</param>
+            <returns>Validation result with success status and error details if any.</returns>
+        </member>
+        <member name="T:CicloHelper.Application.Authentication.AltchaChallenge">
+            <summary>
+            Represents an ALTCHA challenge returned to the frontend.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Application.Authentication.AltchaChallenge.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.Int64)">
+            <summary>
+            Represents an ALTCHA challenge returned to the frontend.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Application.Authentication.AltchaValidationResult">
+            <summary>
+            Result of ALTCHA validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Application.Authentication.AltchaValidationResult.#ctor(System.Boolean,System.String,System.String)">
+            <summary>
+            Result of ALTCHA validation.
+            </summary>
+        </member>
+    </members>
+</doc>

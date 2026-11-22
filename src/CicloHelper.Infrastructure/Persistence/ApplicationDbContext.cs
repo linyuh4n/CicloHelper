@@ -1,6 +1,7 @@
 namespace CicloHelper.Infrastructure.Persistence;
 
 using CicloHelper.Domain;
+using CicloHelper.Domain.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System.Linq.Expressions;
@@ -10,6 +11,9 @@ public sealed class ApplicationDbContext : DbContext, IApplicationDbContext
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
     {
     }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<EmailVerificationCode> EmailVerificationCodes => Set<EmailVerificationCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +33,45 @@ public sealed class ApplicationDbContext : DbContext, IApplicationDbContext
                 modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
             }
         }
+
+        ConfigureUser(modelBuilder);
+        ConfigureEmailVerificationCode(modelBuilder);
+    }
+
+    private static void ConfigureUser(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("Users");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.NormalizedEmail).IsRequired().HasMaxLength(256);
+            entity.HasIndex(e => e.NormalizedEmail).IsUnique().HasDatabaseName("IX_Users_NormalizedEmail");
+            entity.Property(e => e.DisplayName).HasMaxLength(100);
+            entity.Property(e => e.Role).IsRequired().HasConversion<int>();
+            entity.Property(e => e.Provider).IsRequired().HasConversion<int>();
+            entity.Property(e => e.IsActive).IsRequired();
+        });
+    }
+
+    private static void ConfigureEmailVerificationCode(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<EmailVerificationCode>(entity =>
+        {
+            entity.ToTable("EmailVerificationCodes");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.NormalizedEmail).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.CodeHash).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.ExpiresAtUtc).IsRequired();
+            entity.Property(e => e.UsedAtUtc);
+            entity.Property(e => e.InvalidatedAtUtc);
+            entity.Property(e => e.FailedAttempts).IsRequired();
+            entity.Property(e => e.RequestIpHash).HasMaxLength(256);
+            entity.Property(e => e.CorrelationId).IsRequired();
+
+            entity.HasIndex(e => new { e.NormalizedEmail, e.ExpiresAtUtc, e.UsedAtUtc, e.InvalidatedAtUtc })
+                .HasDatabaseName("IX_EmailVerificationCodes_Email_Expires_Used_Invalidated");
+            entity.HasIndex(e => e.CorrelationId).IsUnique().HasDatabaseName("IX_EmailVerificationCodes_CorrelationId");
+        });
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

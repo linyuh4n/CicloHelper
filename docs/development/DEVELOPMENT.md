@@ -6,6 +6,9 @@
 # 1. Subir infraestrutura
 docker compose -f docker/docker-compose.yml up -d
 
+# 1.1 Buildar e subir
+docker compose -f docker/docker-compose.yml up -d --build
+
 # 2. Aplicar migrations
 dotnet ef database update -p src/CicloHelper.Infrastructure -s src/CicloHelper.API
 

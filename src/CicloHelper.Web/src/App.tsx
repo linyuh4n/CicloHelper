@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LoginScreen } from "./components/auth/LoginScreen";
 import "./App.css";
 
 interface HealthResponse {
@@ -16,6 +17,7 @@ function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showLogin, setShowLogin] = useState(false);
 
   useEffect(() => {
     async function fetchHealth() {
@@ -53,132 +55,145 @@ function App() {
             </div>
             <nav className="flex items-center gap-4">
               <a href="#" className="text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-                Dashboard
+                Funcionalidades
               </a>
               <a href="#" className="text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-                Calendário
+                Preços
               </a>
               <a href="#" className="text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-                Diário
+                Roadmap
               </a>
               <a href="#" className="text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-                Nutrição
+                Changelog
               </a>
-              <a href="#" className="text-sm font-medium text-gray-700 hover:text-primary transition-colors">
-                Exercícios
-              </a>
-              <button className="btn-primary">Entrar</button>
+              {!showLogin ? (
+                <button onClick={() => setShowLogin(true)} className="btn-primary">
+                  Entrar
+                </button>
+              ) : (
+                <button onClick={() => setShowLogin(false)} className="btn-ghost">
+                  Voltar
+                </button>
+              )}
             </nav>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="text-center mb-16">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight mb-6">
-            Acompanhe seu ciclo com <span className="text-primary">inteligência</span> e <span className="text-primary">cuidado</span>
-          </h1>
-          <p className="text-lg sm:text-xl text-gray-600 max-w-3xl mx-auto mb-10">
-            CicloHelper é sua plataforma completa para acompanhamento menstrual, bem-estar, diário pessoal, nutrição e exercícios.
-            Desenvolvido com privacidade e segurança como prioridade.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button className="btn-primary text-lg px-8 py-3">Começar Grátis</button>
-            <button className="btn-outline text-lg px-8 py-3">Saiba Mais</button>
-          </div>
-        </div>
-
-        <section className="mb-16">
-          <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">Funcionalidades</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <FeatureCard
-              icon="calendar"
-              title="Acompanhamento Menstrual"
-              description="Registre seu ciclo, fluxo, sintomas e humor. Obtenha previsões precisas baseadas no seu histórico."
-            />
-            <FeatureCard
-              icon="book"
-              title="Diário Pessoal"
-              description="Escreva anotações diárias, registre sentimentos e acompanhe seu bem-estar emocional ao longo do tempo."
-            />
-            <FeatureCard
-              icon="brain"
-              title="Previsões Inteligentes"
-              description="Algoritmos que aprendem com seu padrão para prever próximas menstruações, janela fértil e TPM."
-            />
-            <FeatureCard
-              icon="apple"
-              title="Nutrição"
-              description="Acompanhe sua alimentação, hidratação e suplementos. Receba recomendações baseadas na fase do ciclo."
-            />
-            <FeatureCard
-              icon="dumbbell"
-              title="Exercícios"
-              description="Planeje treinos adequados para cada fase do ciclo. Otimize performance e recuperação."
-            />
-            <FeatureCard
-              icon="shield"
-              title="Privacidade Total"
-              description="Seus dados são criptografados, nunca compartilhados e você tem controle total. LGPD compliant."
-            />
-          </div>
-        </section>
-
-        <section className="mb-16">
-          <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">Status do Sistema</h2>
-          <div className="max-w-3xl mx-auto">
-            <div className="card">
-              <div className="card-header">
-                <h3 className="text-lg font-semibold text-gray-900">Health Check da API</h3>
-              </div>
-              <div className="card-content">
-                {loading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-4 border-primary border-t-transparent"></div>
-                    <span className="ml-3 text-gray-600">Verificando status da API...</span>
-                  </div>
-                ) : error ? (
-                  <div className="text-center py-8">
-                    <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
-                      <svg className="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </div>
-                    <p className="text-gray-600 mb-2">Não foi possível conectar à API</p>
-                    <p className="text-sm text-gray-500">{error}</p>
-                    <p className="text-sm text-gray-400 mt-2">Certifique-se de que o backend está rodando em https://localhost:7001</p>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="text-sm font-medium text-gray-700">Status Geral</span>
-                      <span className={`badge ${health?.status === "Healthy" ? "badge-success" : "badge-error"}`}>
-                        {health?.status === "Healthy" ? "Saudável" : "Degradado"}
-                      </span>
-                    </div>
-                    <div className="space-y-3">
-                      {health?.checks.map((check) => (
-                        <div key={check.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                          <div className="flex items-center gap-3">
-                            <div className={`w-2 h-2 rounded-full ${check.status === "Healthy" ? "bg-green-500" : "bg-red-500"}`}></div>
-                            <span className="text-sm font-medium text-gray-900">{check.name}</span>
-                          </div>
-                          <div className="flex items-center gap-3 text-sm text-gray-500">
-                            <span className={`badge ${check.status === "Healthy" ? "badge-success" : "badge-error"}`}>
-                              {check.status === "Healthy" ? "OK" : "Falha"}
-                            </span>
-                            <span>{check.duration.toFixed(1)}ms</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="text-xs text-gray-400 mt-4 text-right">Tempo total: {health?.totalDuration.toFixed(1)}ms</p>
-                  </div>
-                )}
+      <main className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        {showLogin ? (
+          <LoginScreen onClose={() => setShowLogin(false)} />
+        ) : (
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center mb-16">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight mb-6">
+                Acompanhe seu ciclo com <span className="text-primary">inteligência</span> e <span className="text-primary">cuidado</span>
+              </h1>
+              <p className="text-lg sm:text-xl text-gray-600 max-w-3xl mx-auto mb-10">
+                CicloHelper é sua plataforma completa para acompanhamento menstrual, bem-estar, diário pessoal, nutrição e exercícios.
+                Desenvolvido com privacidade e segurança como prioridade.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                <button onClick={() => setShowLogin(true)} className="btn-primary text-lg px-8 py-3">
+                  Começar Grátis
+                </button>
+                <button className="btn-outline text-lg px-8 py-3">Saiba Mais</button>
               </div>
             </div>
+
+            <section className="mb-16">
+              <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">Funcionalidades</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <FeatureCard
+                  icon="calendar"
+                  title="Acompanhamento Menstrual"
+                  description="Registre seu ciclo, fluxo, sintomas e humor. Obtenha previsões precisas baseadas no seu histórico."
+                />
+                <FeatureCard
+                  icon="book"
+                  title="Diário Pessoal"
+                  description="Escreva anotações diárias, registre sentimentos e acompanhe seu bem-estar emocional ao longo do tempo."
+                />
+                <FeatureCard
+                  icon="brain"
+                  title="Previsões Inteligentes"
+                  description="Algoritmos que aprendem com seu padrão para prever próximas menstruações, janela fértil e TPM."
+                />
+                <FeatureCard
+                  icon="apple"
+                  title="Nutrição"
+                  description="Acompanhe sua alimentação, hidratação e suplementos. Receba recomendações baseadas na fase do ciclo."
+                />
+                <FeatureCard
+                  icon="dumbbell"
+                  title="Exercícios"
+                  description="Planeje treinos adequados para cada fase do ciclo. Otimize performance e recuperação."
+                />
+                <FeatureCard
+                  icon="shield"
+                  title="Privacidade Total"
+                  description="Seus dados são criptografados, nunca compartilhados e você tem controle total. LGPD compliant."
+                />
+              </div>
+            </section>
+
+            <section className="mb-16">
+              <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">Status do Sistema</h2>
+              <div className="max-w-3xl mx-auto">
+                <div className="card">
+                  <div className="card-header">
+                    <h3 className="text-lg font-semibold text-gray-900">Health Check da API</h3>
+                  </div>
+                  <div className="card-content">
+                    {loading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-4 border-primary border-t-transparent"></div>
+                        <span className="ml-3 text-gray-600">Verificando status da API...</span>
+                      </div>
+                    ) : error ? (
+                      <div className="text-center py-8">
+                        <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
+                          <svg className="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </div>
+                        <p className="text-gray-600 mb-2">Não foi possível conectar à API</p>
+                        <p className="text-sm text-gray-500">{error}</p>
+                        <p className="text-sm text-gray-400 mt-2">Certifique-se de que o backend está rodando em https://localhost:7001</p>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="text-sm font-medium text-gray-700">Status Geral</span>
+                          <span className={`badge ${health?.status === "Healthy" ? "badge-success" : "badge-error"}`}>
+                            {health?.status === "Healthy" ? "Saudável" : "Degradado"}
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+                          {health?.checks.map((check) => (
+                            <div key={check.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                              <div className="flex items-center gap-3">
+                                <div className={`w-2 h-2 rounded-full ${check.status === "Healthy" ? "bg-green-500" : "bg-red-500"}`}></div>
+                                <span className="text-sm font-medium text-gray-900">{check.name}</span>
+                              </div>
+                              <div className="flex items-center gap-3 text-sm text-gray-500">
+                                <span className={`badge ${check.status === "Healthy" ? "badge-success" : "badge-error"}`}>
+                                  {check.status === "Healthy" ? "OK" : "Falha"}
+                                </span>
+                                <span>{check.duration.toFixed(1)}ms</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-4 text-right">Tempo total: {health?.totalDuration.toFixed(1)}ms</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
-        </section>
+        )}
       </main>
 
       <footer className="border-t border-gray-200 bg-white">
@@ -206,7 +221,7 @@ function App() {
                 <li><a href="#" className="hover:text-primary transition-colors">Changelog</a></li>
               </ul>
             </div>
-            <div>
+ <div>
               <h4 className="font-semibold text-gray-900 mb-4">Empresa</h4>
               <ul className="space-y-2 text-sm text-gray-600">
                 <li><a href="#" className="hover:text-primary transition-colors">Sobre</a></li>

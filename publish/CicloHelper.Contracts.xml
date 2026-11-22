@@ -1,0 +1,108 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>CicloHelper.Contracts</name>
+    </assembly>
+    <members>
+        <member name="T:CicloHelper.Contracts.Authentication.AltchaChallengeData">
+            <summary>
+            Represents the challenge sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.AltchaChallengeData.#ctor(CicloHelper.Contracts.Authentication.AltchaChallengeParameters,System.String)">
+            <summary>
+            Represents the challenge sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.AltchaChallengeParameters">
+            <summary>
+            Represents the challenge parameters sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.AltchaChallengeParameters.#ctor(System.String,System.String,System.String,System.Int32,System.Nullable{System.Int64},System.String,System.Nullable{System.Int32},System.Nullable{System.Int32},System.Nullable{System.Int32})">
+            <summary>
+            Represents the challenge parameters sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.AltchaChallengeResponse">
+            <summary>
+            Response for ALTCHA challenge generation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.AltchaChallengeResponse.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.Int64)">
+            <summary>
+            Response for ALTCHA challenge generation.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.AltchaPayload">
+            <summary>
+            Represents an ALTCHA payload submitted by the frontend for validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.AltchaPayload.#ctor(CicloHelper.Contracts.Authentication.AltchaChallengeData,CicloHelper.Contracts.Authentication.AltchaSolution)">
+            <summary>
+            Represents an ALTCHA payload submitted by the frontend for validation.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.AltchaSolution">
+            <summary>
+            Represents the solution sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.AltchaSolution.#ctor(System.Int32,System.String,System.Nullable{System.Int64})">
+            <summary>
+            Represents the solution sent by the frontend for validation.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.RequestEmailCodeRequest">
+            <summary>
+            Request to send a verification code via email.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.RequestEmailCodeRequest.#ctor(System.String,CicloHelper.Contracts.Authentication.AltchaPayload)">
+            <summary>
+            Request to send a verification code via email.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.RequestEmailCodeResponse">
+            <summary>
+            Response for email code request.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.RequestEmailCodeResponse.#ctor(System.Boolean,System.String,System.Int32)">
+            <summary>
+            Response for email code request.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.SessionResponse">
+            <summary>
+            Response for current session information.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.SessionResponse.#ctor(System.Guid,System.String)">
+            <summary>
+            Response for current session information.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.VerifyEmailCodeRequest">
+            <summary>
+            Request to verify an email verification code.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.VerifyEmailCodeRequest.#ctor(System.String,System.String)">
+            <summary>
+            Request to verify an email verification code.
+            </summary>
+        </member>
+        <member name="T:CicloHelper.Contracts.Authentication.VerifyEmailCodeResponse">
+            <summary>
+            Response for email code verification.
+            </summary>
+        </member>
+        <member name="M:CicloHelper.Contracts.Authentication.VerifyEmailCodeResponse.#ctor(System.Boolean,System.Guid,System.String)">
+            <summary>
+            Response for email code verification.
+            </summary>
+        </member>
+    </members>
+</doc>
