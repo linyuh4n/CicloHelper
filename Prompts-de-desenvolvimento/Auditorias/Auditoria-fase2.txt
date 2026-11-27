@@ -1,0 +1,461 @@
+# CicloHelper — Auditoria da Fase 2 com orquestração dos 6 agentes
+
+## 1. Objetivo
+
+Realizar uma auditoria técnica completa da Fase 2 do CicloHelper, utilizando obrigatoriamente os seis agentes especializados configurados no projeto.
+
+O trabalho deve ser coordenado pelo agente principal do Codex, que atuará como **Orchestrator**.
+
+A auditoria deve avaliar autenticação, identidade, sessões, autorização, segurança das APIs, persistência e testes automatizados.
+
+**Esta tarefa é exclusivamente de auditoria. Nenhum agente está autorizado a corrigir ou modificar a implementação.**
+
+## 2. Preparação e descoberta dos agentes
+
+Antes de começar:
+
+1. Leia o `AGENTS.md` da raiz do repositório.
+2. Leia as configurações em `.codex/config.toml`.
+3. Leia todas as definições de agentes em `.codex/agents/`.
+4. Leia `docs/agents/ORCHESTRATION.md`.
+5. Leia `docs/agents/PERMISSIONS.md`.
+6. Leia `docs/agents/WORKFLOWS.md`.
+7. Leia `docs/agents/DEFINITION-OF-DONE.md`.
+
+Confirme quais agentes estão disponíveis na sessão.
+
+Os seis agentes obrigatórios são:
+
+- `architect`
+- `backend-dotnet`
+- `code-reviewer`
+- `qa-engineer`
+- `frontend-react`
+- `database-specialist`
+
+Se algum agente não estiver disponível, não simule sua execução. Informe a limitação e solicite autorização antes de substituir seu trabalho pelo agente principal.
+
+## 3. Regras de orquestração
+
+O agente principal deve:
+
+- Delegar tarefas aos seis agentes especializados.
+- Fornecer a cada agente o contexto completo da auditoria.
+- Evitar que agentes trabalhem simultaneamente sobre o mesmo escopo sem necessidade.
+- Aguardar os resultados de cada etapa antes de iniciar a seguinte, quando houver dependência.
+- Consolidar os relatórios.
+- Resolver divergências técnicas entre agentes.
+- Solicitar evidências adicionais quando uma conclusão não estiver comprovada.
+- Não assumir que uma tarefa foi executada apenas porque foi delegada.
+
+### Regras de execução
+
+1. Os agentes Architect, Backend .NET, Frontend React e Database Specialist executam análises independentes.
+2. O QA Engineer coordena e executa a validação funcional e automatizada.
+3. O Code Reviewer realiza revisão independente depois das análises iniciais e dos testes.
+4. O Code Reviewer não pode editar arquivos.
+5. Nenhum agente pode implementar correções.
+6. O agente principal não pode ignorar findings apresentados pelos especialistas.
+7. Os relatórios devem distinguir inspeção estática de testes realmente executados.
+
+Se a plataforma permitir execução paralela, os quatro agentes de diagnóstico podem trabalhar em paralelo. O QA Engineer deve receber os resultados para orientar os testes. O Code Reviewer deve receber os relatórios e evidências para revisão independente.
+
+## 4. Contexto arquitetural
+
+O CicloHelper utiliza:
+
+- Backend C# / ASP.NET Core / .NET 10.
+- Frontend React / TypeScript.
+- SQL Server.
+- Clean Architecture.
+- Modular Monolith.
+- API REST.
+- Autenticação de usuários comuns por e-mail e código de uso único via Resend.
+- BFF para gerenciamento de sessão.
+- Cookies seguros.
+- SSO Google/Apple adiado.
+- Autenticação administrativa independente com MFA obrigatório.
+
+### Configuração ALTCHA
+
+A variável de ambiente atual é:
+
+`Auth__UseCaptcha=false`
+
+O projeto está sendo executado exclusivamente em máquina local.
+
+Regras:
+
+- Não alterar essa configuração.
+- Não remover a integração ALTCHA.
+- Testar o fluxo local com CAPTCHA desabilitado.
+- Inspecionar estaticamente o comportamento esperado com CAPTCHA habilitado.
+- Não simular validação real de challenges.
+- Registrar os testes funcionais com `Auth__UseCaptcha=true` como `NOT TESTED`.
+- Não considerar o ALTCHA aprovado funcionalmente.
+
+A ausência de testes funcionais do ALTCHA habilitado não deve impedir a auditoria das demais funcionalidades.
+
+## 5. Etapa 1 — Diagnóstico independente dos especialistas
+
+O agente principal deve delegar as seguintes tarefas.
+
+### Agente 1 — Architect
+
+**Missão:** auditar a arquitetura e a integração geral da autenticação.
+
+Verificar:
+
+- Aderência ao BFF.
+- Separação de responsabilidades.
+- Fluxo de autenticação e criação de sessão.
+- Organização das camadas Clean Architecture.
+- Contratos entre frontend e backend.
+- Gerenciamento de configurações.
+- Segurança das fronteiras entre módulos.
+- Consistência das decisões arquiteturais.
+- Ausência de exposição de tokens ao frontend.
+- Ausência de dependência indevida de provedores externos.
+
+**Entregável:** `audit-architect.md`
+
+O relatório deve conter:
+- Arquivos analisados.
+- Arquitetura encontrada.
+- Problemas identificados.
+- Riscos arquiteturais.
+- Evidências.
+- Recomendações.
+
+### Agente 2 — Backend .NET
+
+**Missão:** auditar a implementação do backend de autenticação.
+
+Verificar:
+
+- Endpoints de solicitação e validação de código.
+- Integração com Resend.
+- Geração de códigos com CSPRNG.
+- Armazenamento de hash/HMAC.
+- Expiração.
+- Uso único.
+- Invalidação de códigos anteriores.
+- Limite de tentativas.
+- Intervalo de reenvio.
+- Rate limiting.
+- Proteção contra enumeração.
+- Tratamento de falhas do Resend.
+- Validação server-side.
+- `Auth__UseCaptcha`.
+- CSRF e CORS.
+- Problem Details.
+- Policies de autorização.
+- Logs e tratamento de exceções.
+
+**Entregável:** `audit-backend.md`
+
+O relatório deve conter:
+- Endpoints analisados.
+- Serviços e classes relevantes.
+- Arquivos e métodos envolvidos.
+- Testes existentes.
+- Testes executados.
+- Vulnerabilidades.
+- Recomendações.
+
+### Agente 3 — Frontend React
+
+**Missão:** auditar a implementação da experiência de autenticação no frontend.
+
+Verificar:
+
+- Formulário de e-mail.
+- Solicitação de código.
+- Validação de código.
+- Reenvio.
+- Tratamento de erros.
+- Estados de carregamento.
+- Prevenção de múltiplas solicitações.
+- Integração com o BFF.
+- Uso de cookies.
+- Ausência de tokens no localStorage e sessionStorage.
+- Proteção contra XSS.
+- Ausência de dados sensíveis em logs.
+- Validações de interface.
+- Comportamento quando o backend está indisponível.
+- Integração com ALTCHA e respeito à configuração atual.
+
+**Entregável:** `audit-frontend.md`
+
+O relatório deve conter:
+- Componentes analisados.
+- Serviços e hooks envolvidos.
+- Fluxos avaliados.
+- Testes existentes.
+- Problemas identificados.
+- Recomendações.
+
+### Agente 4 — Database Specialist
+
+**Missão:** auditar a persistência e a integridade dos dados relacionados à autenticação.
+
+Verificar:
+
+- Estrutura das tabelas.
+- Entidades e relacionamentos.
+- Persistência dos códigos.
+- Armazenamento de hash/HMAC.
+- Expiração e invalidação.
+- Consumo atômico.
+- Concorrência.
+- Índices.
+- Constraints.
+- Persistência de sessões.
+- Revogação.
+- Consultas SQL.
+- Riscos de race conditions.
+- Isolamento entre usuários.
+
+**Entregável:** `audit-database.md`
+
+O relatório deve conter:
+- Tabelas e entidades analisadas.
+- Migrations existentes.
+- Índices e constraints relevantes.
+- Riscos de integridade.
+- Testes de persistência.
+- Recomendações.
+
+## 6. Etapa 2 — Planejamento e execução de testes pelo QA Engineer
+
+Após receber os quatro relatórios iniciais, o agente principal deve encaminhá-los ao QA Engineer.
+
+O QA Engineer deve montar uma matriz de testes e executar os cenários possíveis.
+
+### Cenários de autenticação
+
+- Solicitação com e-mail válido.
+- Solicitação com e-mail inexistente.
+- Solicitação com e-mail inválido.
+- Falha do Resend.
+- Reenvio antes de 60 segundos.
+- Reenvio após 60 segundos.
+- Limite de três solicitações por hora.
+- Invalidação de código anterior.
+
+### Cenários de validação
+
+- Código correto.
+- Código incorreto.
+- Código expirado.
+- Código já utilizado.
+- Código de outro usuário.
+- Código com formato inválido.
+- Mais de cinco tentativas.
+- Duas requisições simultâneas para consumir o mesmo código.
+
+### Cenários de sessão
+
+- Sessão criada após autenticação.
+- Sessão não criada com código inválido.
+- Rotação do identificador após login.
+- Expiração por inatividade.
+- Expiração absoluta.
+- Renovação.
+- Logout.
+- Revogação da sessão.
+
+### Cenários de segurança
+
+- CSRF.
+- CORS.
+- IDOR.
+- Mass assignment.
+- Escalada de privilégios.
+- Acesso não autorizado a endpoints.
+- Isolamento entre usuários.
+- Rate limiting.
+- Respostas de erro.
+- Ausência de informações sensíveis em logs.
+
+### Cenários ALTCHA
+
+Com `Auth__UseCaptcha=false`:
+
+- Confirmar que a autenticação funciona sem challenge.
+- Confirmar que a configuração é respeitada no backend.
+
+Com `Auth__UseCaptcha=true`:
+
+- Fazer inspeção estática da implementação.
+- Não executar nem simular validação funcional.
+- Registrar todos os cenários dependentes do challenge como `NOT TESTED`.
+
+**Entregável:** `audit-qa.md`
+
+O relatório deve apresentar:
+- Plano de testes.
+- Comandos executados.
+- Testes aprovados.
+- Testes reprovados.
+- Testes não executados.
+- Evidências.
+- Cobertura.
+- Limitações do ambiente.
+
+O QA Engineer pode solicitar apoio ao Backend .NET, Frontend React e Database Specialist para reproduzir falhas, mas não deve delegar a aprovação dos próprios resultados aos agentes que implementaram os componentes analisados.
+
+## 7. Etapa 3 — Revisão independente pelo Code Reviewer
+
+Após a conclusão das análises e testes, o agente principal deve encaminhar ao Code Reviewer:
+
+- `audit-architect.md`
+- `audit-backend.md`
+- `audit-frontend.md`
+- `audit-database.md`
+- `audit-qa.md`
+
+O Code Reviewer deve fazer uma revisão independente do código e das evidências.
+
+Verificar especialmente:
+
+- Vulnerabilidades não identificadas pelos outros agentes.
+- Findings sem evidências.
+- Testes declarados como aprovados sem execução comprovada.
+- Falsos positivos.
+- Conclusões inconsistentes.
+- Falhas de autorização.
+- Possibilidade de bypass da autenticação.
+- Consumo não atômico de códigos.
+- Exposição de informações sensíveis.
+- Configurações inseguras.
+- Problemas na integração BFF.
+- Possibilidade de usuário comum obter privilégios administrativos.
+
+O Code Reviewer deve contestar conclusões quando não houver comprovação suficiente.
+
+**Entregável:** `audit-code-review.md`
+
+O agente não pode editar arquivos nem corrigir findings.
+
+## 8. Etapa 4 — Consolidação pelo agente principal
+
+O agente principal deve receber os seis relatórios e produzir:
+
+`docs/audits/PHASE-2-AUDIT-REPORT.md`
+
+Não considere a simples existência dos relatórios como comprovação de aprovação.
+
+Compare os findings entre agentes, elimine duplicidades sem descartar evidências e identifique divergências.
+
+Para cada finding, registre:
+
+- Identificador.
+- Severidade.
+- Área afetada.
+- Agente responsável.
+- Arquivo e localização.
+- Descrição.
+- Cenário de reprodução.
+- Resultado observado.
+- Resultado esperado.
+- Impacto.
+- Evidência.
+- Recomendação de correção.
+
+## 9. Critérios técnicos obrigatórios
+
+### Código de autenticação
+
+- Seis dígitos.
+- CSPRNG.
+- Hash/HMAC persistido.
+- Dez minutos de validade.
+- Uso único.
+- Cinco tentativas.
+- Reenvio a cada 60 segundos.
+- Três solicitações por conta por hora.
+- Invalidação do código anterior.
+- Consumo atômico.
+- Proteção contra enumeração.
+
+### Sessões
+
+- BFF.
+- Cookies HttpOnly.
+- Secure em produção.
+- SameSite apropriado.
+- 30 minutos de inatividade.
+- Sete dias de duração absoluta.
+- Rotação após autenticação.
+- Logout com revogação.
+- Tokens nunca expostos ao React.
+
+### Administração
+
+- MFA obrigatório.
+- Autenticação administrativa independente.
+- Usuário comum não pode elevar privilégios.
+- Autorização validada no backend.
+- Dados de outros usuários inacessíveis.
+
+### ALTCHA
+
+- `Auth__UseCaptcha=false` no ambiente local.
+- Fluxo sem challenge testável.
+- Inspeção estática do modo habilitado.
+- Testes funcionais do modo habilitado classificados como `NOT TESTED`.
+
+## 10. Classificação dos resultados
+
+Status:
+
+- `PASS`: executado e aprovado com evidência.
+- `PARTIAL`: parcialmente validado.
+- `FAIL`: falhou.
+- `NOT TESTED`: não foi possível testar.
+- `NOT APPLICABLE`: não se aplica, com justificativa.
+
+Severidades:
+
+- `CRITICAL`
+- `HIGH`
+- `MEDIUM`
+- `LOW`
+- `INFORMATIONAL`
+
+## 11. Veredito da auditoria
+
+O relatório consolidado deve escolher uma classificação:
+
+- `APPROVED`
+- `APPROVED WITH CONDITIONS`
+- `NOT APPROVED`
+
+Regras:
+
+- Findings CRITICAL ou HIGH abertos impedem aprovação.
+- Findings MEDIUM relacionados diretamente à autenticação e segurança devem ser resolvidos antes do Beta, salvo justificativa formal.
+- Testes críticos não executados devem influenciar o veredito.
+- ALTCHA habilitado permanece como pendência de validação em ambiente compatível.
+- A pendência do ALTCHA não invalida automaticamente os demais testes locais.
+- Não declarar aprovação funcional do ALTCHA.
+
+## 12. Restrições finais
+
+Durante toda a auditoria:
+
+- Nenhum agente pode corrigir código.
+- Nenhum agente pode criar migrations.
+- Nenhum agente pode alterar configurações.
+- Não alterar `Auth__UseCaptcha=false`.
+- Não iniciar a Fase 3.
+- Não utilizar dados reais.
+- Não enviar e-mails reais sem autorização.
+- Não adicionar dependências.
+- Não remover mecanismos de segurança.
+- Não declarar testes aprovados sem evidências.
+
+Ao finalizar, apresente o relatório consolidado e aguarde minha autorização.
+
+**Não inicie a implementação das correções automaticamente.**

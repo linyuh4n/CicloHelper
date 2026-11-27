@@ -33,6 +33,7 @@ services:
       Resend__FromName: ${RESEND_FROM_NAME}
       Auth__CodeHashPepper: ${AUTH_CODE_HASH_PEPPER}
       Altcha__HmacKey: ${ALTCHA_HMAC_KEY}
+      Auth__UseCaptcha: ${AUTH_USE_CAPTCHA}
     ports:
       - "8081:8080"
     depends_on:
