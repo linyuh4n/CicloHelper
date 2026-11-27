@@ -1,0 +1,296 @@
+# CicloHelper — Integração do ALTCHA na solicitação de código por e-mail
+
+## 1. Objetivo
+
+Adicionar o ALTCHA como mecanismo de proteção contra bots e solicitações automatizadas na primeira etapa da autenticação.
+
+O CAPTCHA deverá ser apresentado antes do botão **"Enviar código"**.
+
+Fluxo esperado:
+
+1. Usuário informa o e-mail.
+2. ALTCHA é carregado e apresentado.
+3. Usuário conclui a verificação.
+4. Frontend recebe a prova ALTCHA.
+5. Usuário solicita o código.
+6. Backend valida a prova ALTCHA.
+7. Somente após a validação bem-sucedida o backend permite o envio do código pelo Resend.
+
+**A validação do ALTCHA deve ocorrer obrigatoriamente no backend. Nunca confiar apenas no estado visual do componente React.**
+
+## 2. Preservação da implementação existente
+
+Antes de implementar:
+
+- Inspecione a autenticação por e-mail já implementada.
+- Identifique o endpoint `POST /api/v1/auth/email/request-code` ou seu equivalente atual.
+- Identifique o serviço de envio de e-mails Resend.
+- Identifique a implementação atual de rate limiting, antiforgery, auditoria e sessões.
+- Reutilize os componentes e padrões existentes.
+
+Restrições:
+
+- Não modificar o fluxo de validação do código recebido por e-mail.
+- Não modificar a criação ou revogação de sessões.
+- Não alterar autenticação administrativa.
+- Não reintroduzir Google ou Apple SSO.
+- Não remover rate limiting existente.
+- Não alterar o funcionamento do Resend.
+- Não modificar roles ou policies.
+- Não recriar telas ou serviços que já existem.
+- Implementar somente a proteção ALTCHA no fluxo de solicitação do código.
+
+## 3. Tecnologia
+
+Utilizar ALTCHA, preferencialmente a versão oficial e atual do ALTCHA.
+
+Antes de implementar, consultar a documentação oficial e identificar a integração compatível com:
+
+- React + TypeScript.
+- ASP.NET Core / .NET 10.
+- Validação server-side.
+- Proof-of-Work.
+- Geração e validação de challenges.
+
+Não implementar um CAPTCHA próprio nem substituir ALTCHA por outro fornecedor.
+
+Não utilizar serviços externos de CAPTCHA que exijam rastreamento de usuários.
+
+Preferir a integração ALTCHA baseada em Proof-of-Work, sem depender de reconhecimento de imagens ou comportamento invasivo.
+
+## 4. Backend
+
+Criar ou adaptar um serviço responsável pelo ALTCHA.
+
+Responsabilidades:
+
+- Gerar challenges.
+- Assinar os challenges utilizando segredo exclusivo do backend.
+- Validar as provas recebidas.
+- Rejeitar provas inválidas, adulteradas ou expiradas.
+- Impedir reutilização de challenges quando a implementação escolhida permitir controle de uso único.
+- Aplicar validação de forma independente do frontend.
+
+Criar uma abstração, por exemplo:
+
+- `IAltchaService`
+- `AltchaService`
+
+O serviço deve utilizar a implementação oficial ou um mecanismo compatível com a especificação oficial do ALTCHA.
+
+Não criar algoritmos criptográficos próprios.
+
+### Endpoint para gerar challenge
+
+Criar endpoint público, sem exigir autenticação, para disponibilizar um challenge ao frontend.
+
+Exemplo conceitual:
+
+`GET /api/v1/auth/altcha/challenge`
+
+A resposta deverá seguir o formato exigido pela implementação ALTCHA escolhida.
+
+Aplicar:
+
+- HTTPS.
+- Rate limiting por IP.
+- Respostas sem informações internas.
+- Cache desabilitado ou adequadamente controlado para impedir reutilização indevida.
+- Correlation ID.
+
+O challenge deve possuir validade curta, recomendação inicial de 5 minutos.
+
+### Endpoint de solicitação de código
+
+Modificar o endpoint existente:
+
+`POST /api/v1/auth/email/request-code`
+
+Adicionar o campo necessário para receber a prova ALTCHA.
+
+O backend deverá:
+
+1. Validar o formato do e-mail.
+2. Validar a prova ALTCHA.
+3. Verificar validade e assinatura.
+4. Verificar expiração.
+5. Verificar reutilização, quando aplicável.
+6. Somente depois executar as regras existentes de solicitação de código.
+7. Respeitar os limites de rate limiting já implementados.
+8. Enviar o e-mail pelo Resend somente após todas as validações.
+
+Se a prova ALTCHA for inválida, rejeitar a requisição e não enviar e-mail.
+
+Não permitir que uma falha na validação ALTCHA seja ignorada por exceções, indisponibilidade ou comportamento de fallback.
+
+**Fail closed:** se o serviço ALTCHA estiver indisponível, não permitir a solicitação do código. Retornar erro controlado e orientar o usuário a tentar novamente.
+
+Não revelar detalhes técnicos que permitam contornar a validação.
+
+## 5. Segurança
+
+- O segredo de assinatura ALTCHA deve existir exclusivamente no backend.
+- Não enviar segredos ao React.
+- Não versionar segredos no Git.
+- Development: variável de ambiente.
+- Production: Azure Key Vault ou mecanismo seguro equivalente.
+- Validar assinatura de forma segura.
+- Validar validade temporal.
+- Rejeitar payloads malformados.
+- Limitar tamanho da requisição.
+- Aplicar rate limiting ao endpoint de challenge e ao endpoint de solicitação de código.
+- Não registrar provas completas, segredos ou dados sensíveis nos logs.
+- Não considerar ALTCHA substituto de rate limiting.
+- Não considerar ALTCHA substituto de antiforgery ou validação de origem.
+
+Se a implementação oficial não fornecer garantia de uso único, avaliar um controle server-side adicional para impedir replay, sem introduzir complexidade desnecessária.
+
+Não criar armazenamento de estado desnecessário se a validação criptográfica e os controles oficiais já forem suficientes.
+
+## 6. Frontend
+
+Modificar a tela de autenticação existente.
+
+A ordem visual deve ser:
+
+1. Campo de e-mail.
+2. Componente ALTCHA.
+3. Botão "Enviar código".
+
+O botão deve permanecer desabilitado até que:
+
+- O e-mail seja válido.
+- O ALTCHA tenha sido concluído.
+- A prova esteja disponível.
+- Não exista uma solicitação em andamento.
+
+Após o usuário concluir a verificação:
+
+- Capturar a prova ALTCHA.
+- Enviá-la junto com o e-mail ao backend.
+- Exibir estado de carregamento.
+- Impedir múltiplos envios simultâneos.
+
+### Comportamento após solicitação
+
+- Se o envio for aceito, avançar para a tela de código por e-mail.
+- Se o ALTCHA falhar, informar que a verificação não foi concluída.
+- Se o challenge expirar, permitir gerar outro.
+- Se o backend rejeitar a prova, reiniciar a verificação.
+- Se ocorrer erro de rede, não assumir que a solicitação foi concluída.
+- Se houver falha do serviço ALTCHA, apresentar mensagem amigável e permitir tentar novamente.
+
+Após cada solicitação de código aceita, exigir uma nova verificação ALTCHA antes de uma nova solicitação.
+
+Não armazenar provas em localStorage ou sessionStorage.
+
+Não reutilizar provas após sucesso, falha de validação ou expiração.
+
+Implementar acessibilidade:
+
+- Navegação por teclado.
+- Compatibilidade com leitores de tela.
+- Estados de carregamento e erro acessíveis.
+- Layout responsivo.
+- Não depender exclusivamente de cores para indicar sucesso ou falha.
+
+## 7. Integração e dependências
+
+Antes de adicionar dependências:
+
+- Verificar a documentação oficial.
+- Verificar compatibilidade com React e TypeScript.
+- Verificar compatibilidade com .NET 10.
+- Preferir pacotes oficiais mantidos pelo projeto ALTCHA.
+- Verificar licença, versão e manutenção.
+- Não adicionar bibliotecas redundantes.
+
+Registrar as dependências e suas versões nos arquivos de projeto apropriados.
+
+## 8. Testes
+
+Criar testes unitários e de integração para:
+
+- Geração de challenge.
+- Validação de challenge válido.
+- Challenge expirado.
+- Assinatura inválida.
+- Payload malformado.
+- Prova adulterada.
+- Tentativa de replay, conforme estratégia adotada.
+- Serviço ALTCHA indisponível.
+- Solicitação sem prova.
+- Solicitação com prova inválida.
+- Solicitação com prova válida.
+- Garantia de que o Resend não é chamado quando ALTCHA falha.
+- Garantia de que o Resend é chamado quando ALTCHA e demais validações passam.
+- Rate limiting.
+- Expiração e renovação da prova.
+- Regressão do fluxo de autenticação por e-mail.
+
+Criar testes de frontend para:
+
+- Botão desabilitado antes da verificação.
+- Botão habilitado após prova válida.
+- Reinicialização do ALTCHA após falha.
+- Reinicialização após envio bem-sucedido.
+- Tratamento de indisponibilidade.
+- Impedimento de envios duplicados.
+
+Não utilizar desafios reais de produção nos testes.
+
+## 9. Documentação
+
+Atualizar:
+
+- README.
+- Configurações de ambiente.
+- Documentação do fluxo de autenticação.
+- ADR de autenticação, se existente.
+- Documentação de segurança.
+
+Registrar:
+
+- Por que ALTCHA foi adotado.
+- Como o challenge é gerado.
+- Como a prova é validada.
+- Como os segredos são armazenados.
+- Qual a validade do challenge.
+- Quais limites de rate limiting existem.
+- Como diagnosticar indisponibilidade.
+
+## 10. Critérios de aceite
+
+A implementação será considerada concluída quando:
+
+1. O ALTCHA aparecer antes do botão "Enviar código".
+2. O usuário não conseguir solicitar código sem concluir a verificação.
+3. O backend validar a prova independentemente do frontend.
+4. Provas inválidas ou expiradas forem rejeitadas.
+5. Nenhum e-mail for enviado quando ALTCHA falhar.
+6. Uma nova verificação for exigida para cada nova solicitação.
+7. A indisponibilidade ALTCHA bloquear novas solicitações.
+8. Os limites de rate limiting existentes forem preservados.
+9. A autenticação administrativa continuar funcionando.
+10. O fluxo de validação do código Resend continuar funcionando.
+11. Build e testes passarem.
+
+## 11. Entrega
+
+Implemente a alteração, não apenas apresente um plano.
+
+Ao finalizar, apresentar:
+
+- Arquivos criados.
+- Arquivos modificados.
+- Dependências adicionadas.
+- Endpoints criados ou modificados.
+- Estratégia de assinatura e validação.
+- Estratégia de proteção contra replay.
+- Configurações e variáveis de ambiente necessárias.
+- Testes executados e resultados.
+- Eventuais limitações.
+
+Se a documentação oficial indicar incompatibilidade com alguma dependência existente, apresentar o conflito antes de introduzir uma solução alternativa.
+
+**Escopo exclusivo: adicionar ALTCHA antes da solicitação de código por e-mail, preservando integralmente o restante da autenticação existente.**

@@ -1,0 +1,491 @@
+# CicloHelper — Alteração do método de autenticação: código por e-mail com Resend
+
+## Objetivo
+
+Alterar o mecanismo de autenticação dos usuários comuns (não administrativos) do CicloHelper.
+
+O novo fluxo será passwordless por código de verificação enviado ao endereço de e-mail informado pelo usuário.
+
+O usuário deverá:
+
+1. Informar seu endereço de e-mail.
+2. Solicitar um código de verificação.
+3. Receber um código temporário por e-mail, enviado pelo Resend.
+4. Informar o código na plataforma.
+5. Ter o código validado exclusivamente pelo backend.
+6. Receber uma sessão autenticada somente após a validação bem-sucedida.
+
+**O frontend nunca deve validar o código por conta própria nem conceder acesso antes da confirmação do backend.**
+
+O SSO com Google e Apple ficará para uma etapa futura.
+
+## 1. Regra principal: preservar o projeto existente
+
+Antes de implementar:
+
+- Inspecione toda a solução e identifique o que já foi implementado nas fases anteriores.
+- Analise a arquitetura atual de autenticação, identidade, sessões, cookies, autorização, antiforgery, auditoria e frontend.
+- Identifique os componentes que podem ser reutilizados.
+- Faça alterações incrementais, sem recriar a solução.
+
+Restrições obrigatórias:
+
+- Não excluir projetos, módulos, entidades, migrations ou funcionalidades existentes.
+- Não remover configurações de segurança já implementadas.
+- Não alterar a arquitetura BFF.
+- Não permitir que o React tenha acesso a tokens ou segredos do backend.
+- Não remover o gerenciamento de sessões existente.
+- Não alterar as permissões e os papéis de usuário.
+- Não enfraquecer MFA ou controles administrativos.
+- Não introduzir uma nova arquitetura de autenticação paralela sem necessidade.
+- Não implementar funcionalidades futuras que não façam parte desta alteração.
+
+O objetivo é modificar o método de autenticação dos usuários comuns, preservando o restante do sistema.
+
+## 2. Escopo da alteração
+
+### Usuários comuns
+
+Substituir o fluxo de autenticação anterior por autenticação via código enviado por e-mail.
+
+Não utilizar:
+
+- Login com Google.
+- Login com Apple.
+- Senha.
+- Cadastro tradicional com senha.
+- Tokens de autenticação armazenados no frontend.
+
+O usuário informa o e-mail e comprova que possui acesso à caixa postal por meio do código recebido.
+
+### Usuários administrativos
+
+Não alterar o mecanismo de autenticação administrativa já existente.
+
+Preservar:
+
+- Roles e policies.
+- MFA obrigatório.
+- Passkeys/WebAuthn, quando implementados.
+- TOTP, quando implementado.
+- Códigos de recuperação.
+- Reautenticação para operações críticas.
+- Auditoria de operações administrativas.
+
+O novo fluxo de código por e-mail não deve conceder acesso administrativo.
+
+Se a implementação atual compartilhar componentes entre usuários comuns e administradores, faça a separação necessária sem duplicar desnecessariamente a infraestrutura.
+
+## 3. Fluxo de autenticação
+
+### Etapa A — Solicitação do código
+
+A tela de login deve apresentar:
+
+- Campo de e-mail.
+- Botão para enviar código.
+- Validação de formato do endereço.
+- Indicador de carregamento.
+- Feedback visual de sucesso ou erro.
+
+Após o envio, apresentar uma segunda etapa:
+
+- Campo para informar o código.
+- Botão para validar.
+- Opção de solicitar novo código, respeitando o intervalo mínimo.
+- Possibilidade de corrigir o endereço de e-mail.
+
+Não solicitar senha.
+
+### Etapa B — Envio do código
+
+Criar um serviço de autenticação responsável por gerar e enviar os códigos.
+
+Requisitos:
+
+- Gerar código numérico aleatório criptograficamente seguro.
+- Utilizar 6 dígitos.
+- Permitir zeros à esquerda.
+- Não utilizar GUID, timestamp ou valores previsíveis.
+- Não reutilizar códigos.
+- Código válido por 10 minutos.
+- Código de uso único.
+- Gerar um novo código ao solicitar reenvio.
+- Invalidar o código anterior quando um novo for emitido.
+- Não enviar códigos para usuários administrativos por esse fluxo.
+
+O envio deve ser realizado pelo backend utilizando o SDK oficial do Resend para .NET, quando compatível com a versão atual do projeto.
+
+Referência de integração:
+
+```csharp
+using Resend;
+
+IResend resend = ResendClient.Create(apiKey);
+
+var response = await resend.EmailSendAsync(new EmailMessage
+{
+    From = sender,
+    To = recipient,
+    Subject = subject,
+    HtmlBody = htmlBody
+});
+```
+
+Não copiar literalmente a chave, o remetente ou o destinatário do exemplo fornecido. Utilizar configuração externa.
+
+Criar um template de e-mail profissional, responsivo e coerente com a identidade visual do CicloHelper.
+
+O e-mail deve conter:
+
+- Nome do produto.
+- Código de 6 dígitos em destaque.
+- Informação de validade de 10 minutos.
+- Aviso para não compartilhar o código.
+- Orientação para ignorar a mensagem caso não tenha solicitado acesso.
+
+Não incluir informações menstruais, dados pessoais sensíveis ou qualquer conteúdo do diário no e-mail.
+
+### Etapa C — Validação do código
+
+Criar endpoint no backend para validar o código.
+
+O backend deve:
+
+1. Receber e-mail e código.
+2. Normalizar o e-mail de maneira consistente.
+3. Localizar a solicitação de autenticação correspondente.
+4. Verificar se o código existe e está associado ao e-mail.
+5. Verificar expiração.
+6. Verificar se já foi utilizado.
+7. Verificar limite de tentativas.
+8. Comparar o código com segurança.
+9. Marcar o código como utilizado de maneira atômica.
+10. Somente então autenticar o usuário e criar sua sessão.
+
+A validação e o consumo do código devem ocorrer de forma atômica para impedir que duas requisições simultâneas utilizem o mesmo código.
+
+Não aceitar códigos expirados, já utilizados, invalidados ou associados a outro endereço.
+
+O código nunca deve ser validado no React.
+
+### Etapa D — Criação da identidade e sessão
+
+Definir o comportamento para e-mails ainda não cadastrados:
+
+- Se o e-mail ainda não estiver associado a uma conta, criar a identidade de usuário comum após a validação bem-sucedida.
+- Se já existir uma identidade, autenticar a conta existente.
+- Não criar contas administrativas por esse fluxo.
+- Não associar automaticamente uma conta administrativa a uma conta comum.
+- Não permitir elevação de privilégios por meio de dados enviados pelo frontend.
+
+A identidade interna deve continuar independente do método de autenticação.
+
+Após a validação:
+
+- Criar ou recuperar a identidade.
+- Criar a sessão usando a infraestrutura existente.
+- Rotacionar o identificador de sessão.
+- Emitir o cookie seguro conforme a arquitetura BFF.
+- Aplicar as políticas de expiração já definidas: 30 minutos de inatividade e 7 dias de duração absoluta.
+- Registrar o evento de autenticação na auditoria.
+
+Preservar o comportamento de logout, revogação e gerenciamento de sessões.
+
+## 4. Segurança dos códigos
+
+Implementar os seguintes controles:
+
+| Controle | Regra |
+|---|---|
+| Tamanho | 6 dígitos |
+| Validade | 10 minutos |
+| Tentativas | Máximo de 5 por código |
+| Reenvio | Intervalo mínimo de 60 segundos |
+| Solicitações | Máximo de 3 por conta por hora |
+| Uso | Uma única utilização |
+| Armazenamento | Hash do código, nunca texto puro |
+| Transporte | HTTPS |
+| Validação | Exclusivamente no backend |
+
+Complementos:
+
+- Utilizar gerador criptograficamente seguro.
+- Não armazenar o código em texto puro no banco.
+- Utilizar HMAC com segredo protegido no backend para armazenar/verificar o código, considerando o espaço reduzido de apenas 1 milhão de combinações.
+- Não colocar o segredo HMAC no banco de dados.
+- Comparar valores de forma resistente a timing attacks.
+- Não registrar códigos em logs, traces, exceptions ou ferramentas de observabilidade.
+- Não retornar o código em respostas da API.
+- Não incluir o código em URLs.
+- Invalidar códigos antigos ao gerar um novo.
+- Implementar proteção contra brute force.
+- Aplicar rate limiting por IP e por conta.
+- Considerar limites adicionais por dispositivo ou origem quando tecnicamente viável.
+- Responder com HTTP 429 e Retry-After quando aplicável.
+- Evitar que solicitações repetidas provoquem envio abusivo de e-mails.
+
+As mensagens de solicitação devem evitar revelar se um e-mail já possui cadastro. O fluxo deve apresentar uma resposta genérica, sem permitir enumeração de contas.
+
+Não revelar se um código está correto, expirado ou associado a outro endereço de maneira que facilite ataques.
+
+## 5. Integração com Resend
+
+Criar uma abstração para envio de e-mails, por exemplo:
+
+- `IEmailSender`
+- `ResendEmailSender`
+
+A aplicação não deve depender diretamente do SDK Resend em regras de negócio.
+
+Configurar:
+
+- API Key.
+- Remetente.
+- Nome do remetente.
+- Assunto/template.
+
+Utilizar variáveis de ambiente no Development e Azure Key Vault ou mecanismo seguro equivalente em Production.
+
+Exemplo de configuração conceitual:
+
+```json
+{
+  "Email": {
+    "Provider": "Resend",
+    "From": "",
+    "FromName": "CicloHelper"
+  }
+}
+```
+
+A API Key deve ser fornecida externamente, nunca adicionada ao arquivo de configuração versionado.
+
+Não utilizar o remetente `onboarding@resend.dev` em produção. O ambiente de produção deverá utilizar um domínio verificado no Resend.
+
+Implementar tratamento de:
+
+- Falha de envio.
+- Timeout.
+- Indisponibilidade do Resend.
+- Respostas HTTP de erro.
+- Limites e throttling do provedor.
+
+Se o envio falhar, não apresentar a operação como concluída e não permitir autenticação com um código que não foi efetivamente enviado.
+
+Não expor detalhes internos do Resend ao usuário.
+
+## 6. Persistência
+
+Avaliar o modelo atual e criar ou adaptar a entidade necessária para controlar os códigos de autenticação.
+
+Uma possibilidade é `EmailVerificationCode`, contendo:
+
+- Id.
+- NormalizedEmail.
+- CodeHash.
+- CreatedAtUtc.
+- ExpiresAtUtc.
+- UsedAtUtc.
+- InvalidatedAtUtc.
+- FailedAttempts.
+- RequestIpHash ou identificador minimizado, se necessário.
+- CorrelationId.
+
+A modelagem final deve respeitar a arquitetura existente.
+
+Requisitos:
+
+- Não armazenar o código em texto puro.
+- Criar índices apropriados para consulta por e-mail e status.
+- Evitar múltiplos códigos ativos para o mesmo e-mail.
+- Garantir concorrência e consumo atômico.
+- Criar rotina de limpeza de registros expirados e antigos.
+- Não incluir dados sensíveis desnecessários.
+
+Não excluir tabelas ou migrations anteriores. Criar migrations incrementais e compatíveis com os dados existentes.
+
+## 7. API
+
+Adaptar os endpoints existentes, respeitando os padrões de rotas e versionamento já adotados.
+
+Endpoints conceituais:
+
+- `POST /api/v1/auth/email/request-code`
+- `POST /api/v1/auth/email/verify-code`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/session`
+
+Se já existirem endpoints equivalentes, prefira adaptá-los em vez de criar duplicatas.
+
+Aplicar:
+
+- DTOs específicos.
+- Validação de entrada.
+- Problem Details RFC 9457.
+- Correlation ID.
+- Rate limiting.
+- Antiforgery/CSRF.
+- Validação de Origin/Referer conforme arquitetura BFF.
+- Autorização no backend.
+
+Nunca confiar em informações de role, UserId ou tipo de conta enviadas pelo React.
+
+## 8. Frontend
+
+Adaptar a tela de autenticação existente.
+
+O fluxo visual deve ser:
+
+**Tela 1 — Informe seu e-mail**
+
+- Campo de e-mail.
+- Botão "Enviar código".
+
+**Tela 2 — Verifique seu e-mail**
+
+- Informar que o código foi enviado.
+- Mostrar o endereço de destino de forma parcialmente mascarada.
+- Campo para código de 6 dígitos.
+- Botão "Confirmar código".
+- Opção "Reenviar código" com contador.
+- Opção para alterar o e-mail.
+
+Implementar:
+
+- Loading states.
+- Feedback de sucesso e falha.
+- Tratamento de expiração.
+- Tratamento de limite de tentativas.
+- Tratamento de indisponibilidade do serviço.
+- Bloqueio de submissões duplicadas.
+- Acessibilidade por teclado e leitores de tela.
+- Layout responsivo.
+
+Não armazenar o código em localStorage, sessionStorage ou cookies.
+
+Não armazenar tokens de autenticação no frontend.
+
+A autenticação deve continuar baseada na sessão gerenciada pelo BFF.
+
+## 9. Auditoria e observabilidade
+
+Registrar eventos operacionais e de segurança:
+
+- Solicitação de código.
+- Envio bem-sucedido ou falho.
+- Validação bem-sucedida.
+- Validação falha.
+- Código expirado.
+- Código invalidado.
+- Limite de tentativas atingido.
+- Rate limiting.
+- Criação de sessão.
+- Logout.
+
+Nunca registrar:
+
+- Código de autenticação.
+- API Key do Resend.
+- Cookies.
+- Tokens.
+- Conteúdo de e-mails.
+- Dados menstruais ou informações do diário.
+
+Preservar as políticas existentes de logs e auditoria.
+
+## 10. Testes obrigatórios
+
+Criar ou adaptar testes unitários e de integração para:
+
+- Geração de código aleatório.
+- Código com zeros à esquerda.
+- Código válido.
+- Código inválido.
+- Código expirado.
+- Código já utilizado.
+- Código invalidado após reenvio.
+- Limite de 5 tentativas.
+- Bloqueio após exceder tentativas.
+- Intervalo de reenvio.
+- Limite de solicitações por hora.
+- Duas validações simultâneas do mesmo código.
+- Criação de usuário comum após validação.
+- Autenticação de usuário existente.
+- Impossibilidade de criar ou autenticar administrador pelo fluxo comum.
+- Criação e expiração da sessão.
+- Logout e revogação.
+- Falha do Resend.
+- Timeout do Resend.
+- Ausência de código e segredos nos logs.
+- Isolamento entre contas.
+- Proteção CSRF e rate limiting.
+
+Criar testes com implementação fake/mock de `IEmailSender`. Os testes não devem enviar e-mails reais.
+
+## 11. Documentação
+
+Atualizar a documentação existente:
+
+- README.
+- Configuração de Development.
+- Configuração de Production.
+- Variáveis de ambiente.
+- Configuração de domínio e remetente no Resend.
+- Fluxo de autenticação.
+- ADR de autenticação, caso exista.
+- ADR de integração com provedor de e-mail, se necessário.
+
+Documentar que Google e Apple SSO estão adiados e não fazem parte do fluxo atual de usuários comuns.
+
+Não inserir segredos reais nos documentos.
+
+## 12. Critérios de aceite
+
+A alteração estará concluída quando:
+
+1. Um usuário comum conseguir informar seu e-mail.
+2. O backend gerar e enviar um código pelo Resend.
+3. O usuário conseguir validar o código.
+4. O backend consumir o código de maneira segura e atômica.
+5. Uma sessão só for criada após validação bem-sucedida.
+6. Códigos expirados, usados ou inválidos forem recusados.
+7. Os limites de tentativas e reenvios funcionarem.
+8. O usuário não precisar de senha.
+9. Google e Apple não aparecerem no fluxo de autenticação comum.
+10. A autenticação administrativa continuar funcionando exatamente como antes.
+11. As proteções de sessão, CSRF, cookies e autorização continuarem funcionando.
+12. Os testes existentes continuarem passando.
+13. Novos testes cobrirem os cenários descritos.
+14. Build, migrations e testes forem executados com sucesso.
+
+## 13. Execução e entrega
+
+Trabalhe em etapas:
+
+1. Inspecione a implementação atual.
+2. Apresente um resumo do que será alterado e dos componentes que serão preservados.
+3. Implemente backend e persistência.
+4. Implemente a integração com Resend.
+5. Adapte o frontend.
+6. Implemente e execute os testes.
+7. Atualize a documentação.
+8. Execute build e testes de toda a solução.
+
+Não pare após apresentar o plano: execute a implementação.
+
+Se encontrar uma decisão arquitetural que impeça a preservação da autenticação administrativa ou da segurança existente, interrompa essa parte e explique o conflito antes de fazer uma alteração destrutiva.
+
+Ao final, informe:
+
+- Arquivos criados.
+- Arquivos modificados.
+- Migrations criadas.
+- Endpoints implementados.
+- Testes executados e resultados.
+- Variáveis de ambiente necessárias.
+- Configurações pendentes no painel Resend.
+- Configurações pendentes para Production.
+- Eventuais limitações ou decisões que precisam de aprovação.
+
+**Não iniciar implementação de Google/Apple SSO, funcionalidades menstruais, criptografia de dados sensíveis ou novos módulos neste prompt. O escopo é exclusivamente a alteração do método de autenticação dos usuários comuns.**

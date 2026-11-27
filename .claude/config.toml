@@ -1,0 +1,6 @@
+# Configuração multi-agent específica do repositório CicloHelper.
+# Os subagentes herdam as permissões/sandbox da sessão principal.
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 6
