@@ -133,6 +133,23 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod()
               .AllowCredentials();
     });
+
+    // Allow configuration of additional CORS origins via environment variable
+    // Format: comma-separated origins (e.g., "http://localhost:8082,https://app.example.com")
+    var corsOrigins = builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? 
+                      Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS");
+    
+    if (!string.IsNullOrWhiteSpace(corsOrigins))
+    {
+        var origins = corsOrigins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        options.AddPolicy("Production", policy =>
+        {
+            policy.WithOrigins(origins)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        });
+    }
 });
 
 var app = builder.Build();
@@ -152,7 +169,9 @@ app.UseSerilogRequestLogging(options =>
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Swagger - habilitado via variável de ambiente ENABLE_SWAGGER (default: true em Development)
+var enableSwagger = builder.Configuration.GetValue<bool>("ENABLE_SWAGGER", app.Environment.IsDevelopment());
+if (enableSwagger)
 {
     app.UseSwagger();
     app.UseSwaggerUI(options =>
@@ -162,6 +181,10 @@ if (app.Environment.IsDevelopment())
         options.DisplayRequestDuration();
         options.EnableTryItOutByDefault();
     });
+}
+
+if (app.Environment.IsDevelopment())
+{
     app.UseCors("Development");
 
     // HTTPS Redirection apenas em Development (com certificado dev)
@@ -169,6 +192,14 @@ if (app.Environment.IsDevelopment())
 }
 // Em Production: TLS termina no reverse proxy (nginx, Azure Front Door, etc.)
 // Não usar UseHttpsRedirection() pois não há porta HTTPS configurada no container
+else
+{
+    // Use Production CORS policy if configured
+    if (app.Configuration.GetValue<bool>("Cors:UseProductionPolicy", false))
+    {
+        app.UseCors("Production");
+    }
+}
 
 app.UseRateLimiter();
 app.UseAuthorization();
@@ -216,3 +247,4 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 });
 
 app.Run();
+

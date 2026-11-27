@@ -17,6 +17,12 @@ cd src/CicloHelper.API && dotnet run
 
 # 4. Rodar Frontend (novo terminal)
 cd src/CicloHelper.Web && npm run dev
+
+# 5. criar imagens
+
+docker build -t ciclohelper-api:latest -f src/CicloHelper.API/Dockerfile .
+docker build -t ciclohelper-web:latest -f src/CicloHelper.Web/Dockerfile .
+
 ```
 
 ## 📁 Estrutura de Pastas

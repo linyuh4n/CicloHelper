@@ -206,3 +206,7 @@
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+#email{
+  padding: 0 0 0 40px;
+}

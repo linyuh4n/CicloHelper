@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { AltchaWidget, type AltchaPayload, type AltchaChallengeData } from "./AltchaWidget";
 
 export interface LoginFormProps {
@@ -6,7 +6,9 @@ export interface LoginFormProps {
   onError: (error: string) => void;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://localhost:7001";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8081";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   const [email, setEmail] = useState("");
@@ -20,6 +22,28 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   const [altchaError, setAltchaError] = useState<string | null>(null);
   const [useCaptcha, setUseCaptcha] = useState(true);
   const [isLoadingConfig, setIsLoadingConfig] = useState(true);
+
+  // Pure validation function (no side effects)
+  const checkEmailValid = useCallback((value: string): boolean => {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    return EMAIL_REGEX.test(trimmed);
+  }, []);
+
+  // Validation with side effects (for onBlur/onChange)
+  const validateEmail = useCallback((value: string): boolean => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setEmailError("Informe seu endereço de e-mail.");
+      return false;
+    }
+    if (!EMAIL_REGEX.test(trimmed)) {
+      setEmailError("Formato de e-mail inválido.");
+      return false;
+    }
+    setEmailError(null);
+    return true;
+  }, []);
 
   useEffect(() => {
     if (resendCooldown > 0) {
@@ -51,7 +75,6 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
           setUseCaptcha(data.useCaptcha ?? true);
         }
       } catch {
-        // Default to true on error
         setUseCaptcha(true);
       } finally {
         setIsLoadingConfig(false);
@@ -61,23 +84,8 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     loadConfig();
   }, []);
 
-  const validateEmail = useCallback((value: string): boolean => {
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setEmailError("Informe seu endereço de e-mail.");
-      return false;
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmed)) {
-      setEmailError("Formato de e-mail inválido.");
-      return false;
-    }
-    setEmailError(null);
-    return true;
-  }, []);
-
   const fetchChallenge = useCallback(async () => {
-    if (isLoadingChallenge || !useCaptcha) return;
+    if (isLoadingChallenge || !useCaptcha || isLoadingConfig) return;
 
     setIsLoadingChallenge(true);
     setAltchaError(null);
@@ -117,13 +125,21 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     }
   }, [isLoadingChallenge, useCaptcha, onError]);
 
+  // Fetch challenge only when email is valid AND captcha is enabled
   useEffect(() => {
-    if (useCaptcha && email.trim() && validateEmail(email)) {
+    // Don't fetch challenge while config is loading or captcha is disabled
+    if (isLoadingConfig || !useCaptcha) {
+      setChallenge(null);
+      return;
+    }
+
+    const isValid = checkEmailValid(email);
+    if (isValid) {
       fetchChallenge();
     } else {
       setChallenge(null);
     }
-  }, [email, validateEmail, fetchChallenge, useCaptcha]);
+  }, [email, useCaptcha, isLoadingConfig, fetchChallenge, checkEmailValid]);
 
   const handleAltchaVerified = useCallback((payload: AltchaPayload) => {
     setAltchaError(null);
@@ -144,6 +160,10 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     e.preventDefault();
 
     if (!validateEmail(email)) return;
+    if (useCaptcha && isLoadingConfig) {
+      setAltchaError("Configuração de segurança carregando. Aguarde um momento.");
+      return;
+    }
     if (useCaptcha && !challenge) {
       setAltchaError("Verificação de segurança não carregada. Tente novamente.");
       return;
@@ -216,18 +236,11 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     if (submitError) setSubmitError(null);
   }, [emailError, validateEmail, submitError]);
 
-  const isFormValid = email.trim() && validateEmail(email) && (!useCaptcha || challenge) && !isSubmitting && !isLoadingChallenge && !isLoadingConfig;
-
-  if (isLoadingConfig) {
-    return (
-      <form className="space-y-6" noValidate>
-        <div className="flex items-center justify-center py-8 text-gray-500">
-          <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-          <span className="ml-3">Carregando configuração...</span>
-        </div>
-      </form>
-    );
-  }
+  // Memoize form validity to avoid calling validateEmail during render
+  const isFormValid = useMemo(() => 
+    email.trim() && checkEmailValid(email) && (!useCaptcha || challenge) && !isSubmitting && !isLoadingChallenge && !isLoadingConfig,
+    [email, challenge, useCaptcha, isSubmitting, isLoadingChallenge, isLoadingConfig, checkEmailValid]
+  );
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
@@ -242,7 +255,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
         {emailError && <p id="email-error" className="text-sm text-error" role="alert">{emailError}</p>}
       </div>
 
-      {useCaptcha && (
+      {useCaptcha && !isLoadingConfig && (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-gray-600">
             <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -252,7 +265,6 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
           </div>
           {altchaError && <div className="p-3 bg-error/10 border border-error/20 rounded-lg text-sm text-error" role="alert">{altchaError}</div>}
           <AltchaWidget challenge={challenge} onVerified={handleAltchaVerified} onError={handleAltchaError} onExpired={handleAltchaExpired} disabled={isSubmitting || isLoadingChallenge} />
-          {isLoadingChallenge && !challenge && <div className="flex items-center justify-center py-4 text-gray-500"><div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div><span className="ml-3">Carregando verificação de segurança...</span></div>}
         </div>
       )}
 
@@ -270,3 +282,4 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
 }
 
 export default LoginForm;
+

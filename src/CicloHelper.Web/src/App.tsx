@@ -22,7 +22,8 @@ function App() {
   useEffect(() => {
     async function fetchHealth() {
       try {
-        const response = await fetch("https://localhost:7001/health", {
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "https://localhost:7001";
+        const response = await fetch(`${apiBaseUrl}/health`, {
           method: "GET",
           credentials: "include",
         });
@@ -159,7 +160,7 @@ function App() {
                         </div>
                         <p className="text-gray-600 mb-2">Não foi possível conectar à API</p>
                         <p className="text-sm text-gray-500">{error}</p>
-                        <p className="text-sm text-gray-400 mt-2">Certifique-se de que o backend está rodando em https://localhost:7001</p>
+                        <p className="text-sm text-gray-400 mt-2">Certifique-se de que o backend está rodando em {import.meta.env.VITE_API_BASE_URL || "https://localhost:7001"}</p>
                       </div>
                     ) : (
                       <div>
@@ -221,7 +222,7 @@ function App() {
                 <li><a href="#" className="hover:text-primary transition-colors">Changelog</a></li>
               </ul>
             </div>
- <div>
+            <div>
               <h4 className="font-semibold text-gray-900 mb-4">Empresa</h4>
               <ul className="space-y-2 text-sm text-gray-600">
                 <li><a href="#" className="hover:text-primary transition-colors">Sobre</a></li>
