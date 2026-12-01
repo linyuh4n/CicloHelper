@@ -1,12 +1,11 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { AltchaWidget, type AltchaPayload, type AltchaChallengeData } from "./AltchaWidget";
+import { api } from "../../infrastructure/api";
 
 export interface LoginFormProps {
   onCodeSent: (maskedEmail: string, resendCooldownSeconds: number) => void;
   onError: (error: string) => void;
 }
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8081";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -22,6 +21,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   const [altchaError, setAltchaError] = useState<string | null>(null);
   const [useCaptcha, setUseCaptcha] = useState(true);
   const [isLoadingConfig, setIsLoadingConfig] = useState(true);
+  const altchaPayloadRef = useRef<AltchaPayload | null>(null);
 
   // Pure validation function (no side effects)
   const checkEmailValid = useCallback((value: string): boolean => {
@@ -48,7 +48,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   useEffect(() => {
     if (resendCooldown > 0) {
       const timer = setInterval(() => {
-        setResendCooldown(prev => {
+        setResendCooldown((prev) => {
           if (prev <= 1) {
             setCanResend(true);
             return 0;
@@ -64,18 +64,10 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   useEffect(() => {
     const loadConfig = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/auth/captcha-config`, {
-          method: "GET",
-          credentials: "include",
-          headers: { "Accept": "application/json" },
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          setUseCaptcha(data.useCaptcha ?? true);
-        }
+        const response = await api.get<{ useCaptcha: boolean }>("/api/v1/auth/captcha-config");
+        setUseCaptcha(response.useCaptcha ?? false); // Default to false for local dev
       } catch {
-        setUseCaptcha(true);
+        setUseCaptcha(false); // Default to false if API fails
       } finally {
         setIsLoadingConfig(false);
       }
@@ -91,39 +83,37 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     setAltchaError(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/altcha/challenge`, {
-        method: "GET",
-        credentials: "include",
-        headers: { "Accept": "application/json" },
-      });
+      const response = await api.get<{ challenge: string | null; salt: string | null; algorithm: string | null; signature: string | null; maxNumber: number | null; expiresAt: number | null }>("/api/v1/auth/altcha/challenge");
 
-      if (!response.ok) {
-        if (response.status === 429) {
-          throw new Error("Muitas solicitações. Aguarde um momento e tente novamente.");
-        }
-        throw new Error("Falha ao carregar a verificação de segurança.");
+      // API returns null fields when CAPTCHA is disabled
+      if (!response.challenge) {
+        setChallenge(null);
+        return;
       }
 
-      const data = await response.json();
-
       const widgetChallenge: AltchaChallengeData = {
-        algorithm: data.algorithm,
-        challenge: data.challenge,
-        salt: data.salt,
-        signature: data.signature,
-        maxnumber: data.maxNumber,
-        expires: data.expiresAt,
+        algorithm: response.algorithm ?? "",
+        challenge: response.challenge ?? "",
+        salt: response.salt ?? "",
+        signature: response.signature ?? "",
+        maxnumber: response.maxNumber ?? 1000000,
+        expires: response.expiresAt ?? Date.now() + 300000,
       };
 
       setChallenge(widgetChallenge);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Erro ao carregar verificação.";
-      setAltchaError(message);
+      const error = err as { status?: number; detail?: string; message?: string };
+      const message = error.detail || error.message || "Erro ao carregar verificação.";
+      if (error.status === 429) {
+        setAltchaError("Muitas solicitações. Aguarde um momento e tente novamente.");
+      } else {
+        setAltchaError("Falha ao carregar a verificação de segurança.");
+      }
       onError(message);
     } finally {
       setIsLoadingChallenge(false);
     }
-  }, [isLoadingChallenge, useCaptcha, onError]);
+  }, [isLoadingChallenge, useCaptcha, isLoadingConfig, onError]);
 
   // Fetch challenge only when email is valid AND captcha is enabled
   useEffect(() => {
@@ -143,17 +133,19 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
 
   const handleAltchaVerified = useCallback((payload: AltchaPayload) => {
     setAltchaError(null);
-    (window as any).__altchaPayload = payload;
+    altchaPayloadRef.current = payload;
   }, []);
 
   const handleAltchaError = useCallback((error: string) => {
     setAltchaError(error);
     setChallenge(null);
+    altchaPayloadRef.current = null;
   }, []);
 
   const handleAltchaExpired = useCallback(() => {
     setAltchaError("A verificação expirou. Uma nova será carregada.");
     setChallenge(null);
+    altchaPayloadRef.current = null;
   }, []);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
@@ -169,7 +161,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
       return;
     }
 
-    const payload = (window as any).__altchaPayload;
+    const payload = altchaPayloadRef.current;
     if (useCaptcha && !payload) {
       setAltchaError("Complete a verificação de segurança antes de continuar.");
       return;
@@ -185,38 +177,28 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
         requestBody.altcha = payload;
       }
 
-      const response = await fetch(`${API_BASE_URL}/api/v1/auth/email/request-code`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(requestBody),
-      });
+      const response = await api.post<{ sent: boolean; maskedEmail: string; resendCooldownSeconds: number }>(
+        "/api/v1/auth/email/request-code",
+        requestBody
+      );
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        const detail = data.detail || "Erro ao enviar código.";
-
-        if (response.status === 400 && data.detail?.includes("ALTCHA")) {
-          setAltchaError("Verificação de segurança inválida ou expirada. Tente novamente.");
-          setChallenge(null);
-          delete (window as any).__altchaPayload;
-        } else if (response.status === 429) {
-          onError(detail);
-        } else {
-          setSubmitError(detail);
-        }
-        return;
-      }
-
-      delete (window as any).__altchaPayload;
-      setResendCooldown(data.resendCooldownSeconds);
+      altchaPayloadRef.current = null;
+      setResendCooldown(response.resendCooldownSeconds);
       setCanResend(false);
-      onCodeSent(data.maskedEmail, data.resendCooldownSeconds);
+      onCodeSent(response.maskedEmail, response.resendCooldownSeconds);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Erro de conexão. Verifique sua internet e tente novamente.";
-      setSubmitError(message);
-      onError(message);
+      const error = err as { status?: number; detail?: string; message?: string };
+      const detail = error.detail || error.message || "Erro ao enviar código.";
+
+      if (error.status === 400 && error.detail?.includes("ALTCHA")) {
+        setAltchaError("Verificação de segurança inválida ou expirada. Tente novamente.");
+        setChallenge(null);
+        altchaPayloadRef.current = null;
+      } else if (error.status === 429) {
+        onError(detail);
+      } else {
+        setSubmitError(detail);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -226,7 +208,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     if (!canResend || isSubmitting) return;
     setChallenge(null);
     setCanResend(false);
-    delete (window as any).__altchaPayload;
+    altchaPayloadRef.current = null;
   }, [canResend, isSubmitting]);
 
   const handleEmailChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,7 +219,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
   }, [emailError, validateEmail, submitError]);
 
   // Memoize form validity to avoid calling validateEmail during render
-  const isFormValid = useMemo(() => 
+  const isFormValid = useMemo(() =>
     email.trim() && checkEmailValid(email) && (!useCaptcha || challenge) && !isSubmitting && !isLoadingChallenge && !isLoadingConfig,
     [email, challenge, useCaptcha, isSubmitting, isLoadingChallenge, isLoadingConfig, checkEmailValid]
   );
@@ -282,4 +264,3 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
 }
 
 export default LoginForm;
-

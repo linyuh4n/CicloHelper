@@ -17,7 +17,7 @@ public sealed class AltchaService : IAltchaService
 
     public AltchaService(IConfiguration configuration, ILogger<AltchaService> logger)
     {
-        _isEnabled = configuration.GetValue<bool>("Auth:UseCaptcha", true);
+        _isEnabled = configuration.GetValue<bool>("Auth:UseCaptcha", false); // Default to false for local dev
 
         if (_isEnabled)
         {
@@ -42,13 +42,8 @@ public sealed class AltchaService : IAltchaService
     {
         if (!_isEnabled)
         {
-            return Task.FromResult(new AltchaChallenge(
-                Challenge: string.Empty,
-                Salt: string.Empty,
-                Algorithm: "SHA-256",
-                Signature: string.Empty,
-                MaxNumber: 1000000,
-                ExpiresAt: DateTimeOffset.UtcNow.AddSeconds(300).ToUnixTimeSeconds()));
+            // Return null challenge when disabled - caller should handle 404 or disabled response
+            return Task.FromResult<AltchaChallenge>(null!);
         }
 
         try

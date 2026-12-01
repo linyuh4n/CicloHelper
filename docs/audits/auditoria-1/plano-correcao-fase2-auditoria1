@@ -1,0 +1,974 @@
+# CicloHelper — Plano de Correção da Fase 2 com os 6 Agentes Especializados
+
+## 1. Objetivo
+
+Executar as correções dos findings identificados em `docs/audits/PHASE-2-AUDIT-REPORT.md`, utilizando obrigatoriamente os seis agentes especializados configurados no projeto.
+
+O objetivo é deixar a Fase 2 tecnicamente consistente, corrigir os problemas identificados, aumentar a cobertura de testes e validar o funcionamento da autenticação antes de iniciar a Fase 3.
+
+O agente principal do Codex será o Orchestrator, responsável por coordenar os agentes, distribuir tarefas, controlar dependências, consolidar resultados e garantir que nenhuma alteração seja considerada concluída sem evidências.
+
+**Diferentemente da auditoria anterior, esta tarefa AUTORIZA alterações no código para corrigir os problemas identificados.**
+
+Entretanto, as alterações devem respeitar rigorosamente as restrições deste documento.
+
+---
+
+# 2. Preparação obrigatória
+
+Antes de alterar qualquer arquivo:
+
+1. Leia `AGENTS.md`.
+2. Leia `.codex/config.toml`.
+3. Leia todas as definições em `.codex/agents/`.
+4. Leia `docs/agents/ORCHESTRATION.md`.
+5. Leia `docs/agents/PERMISSIONS.md`.
+6. Leia `docs/agents/WORKFLOWS.md`.
+7. Leia `docs/agents/DEFINITION-OF-DONE.md`.
+8. Leia integralmente `docs/audits/PHASE-2-AUDIT-REPORT.md`.
+9. Analise o estado atual do Git.
+10. Verifique se existem alterações locais não commitadas.
+
+Não sobrescreva alterações existentes do usuário.
+
+Não execute `git reset`, `git checkout .`, `git clean` ou operações destrutivas.
+
+Identifique a branch atual e mantenha todas as alterações dentro dela.
+
+Se existirem modificações locais não relacionadas à tarefa, preserve-as.
+
+## 2.1. Confirmação dos agentes
+
+Utilize obrigatoriamente os seis agentes:
+
+- `architect`
+- `backend-dotnet`
+- `code-reviewer`
+- `qa-engineer`
+- `frontend-react`
+- `database-specialist`
+
+O agente principal deve confirmar que consegue iniciar cada subagente.
+
+Não simule agentes indisponíveis.
+
+Se algum agente não estiver disponível, informe a limitação e aguarde autorização antes de substituir seu trabalho.
+
+## 2.2. Regras de delegação
+
+O agente principal deve distribuir tarefas de forma explícita.
+
+Os agentes podem trabalhar em paralelo quando seus arquivos e responsabilidades forem independentes.
+
+Não permita que dois agentes alterem simultaneamente o mesmo arquivo sem coordenação.
+
+Quando houver dependência entre alterações, o agente principal deve estabelecer a ordem de execução.
+
+Cada agente deve informar:
+
+- Arquivos que pretende alterar.
+- Problemas que pretende corrigir.
+- Dependências.
+- Testes que pretende criar ou executar.
+- Riscos das alterações.
+
+O agente principal deve aprovar o plano de trabalho antes da implementação.
+
+---
+
+# 3. Tratamento dos findings
+
+Antes de corrigir, consolide os findings duplicados.
+
+## 3.1. Agrupamento de findings
+
+| Grupo | Findings | Responsável |
+|---|---|---|
+| Email reconstruído incorretamente | CRIT-001 | Frontend |
+| Configuração da URL da API | CRIT-002, HIGH-003, HIGH-004 | Frontend + Architect |
+| Carregamento ALTCHA por CDN | CRIT-003, HIGH-005 | Frontend + Architect |
+| Geração uniforme do código | HIGH-001 | Backend |
+| Tratamento da resposta Resend | HIGH-002 | Backend |
+| Rate limiting | MED-001 | Backend + Architect |
+| Idempotência de solicitação | MED-002 | Backend + Database |
+| Problem Details | MED-003 | Backend |
+| Health checks | MED-004 | Architect + Backend |
+| CORS de produção | MED-005 | Architect + Backend |
+| Estado ALTCHA no frontend | MED-006 | Frontend |
+| Challenge vazio | LOW-001 | Backend |
+| Swagger e autenticação Cookie | LOW-002 | Backend + Architect |
+| Auto-submit do código | LOW-003 | Frontend + QA |
+| API_BASE_URL duplicada | LOW-004 | Frontend |
+
+Não implemente a mesma correção duas vezes.
+
+O relatório de auditoria pode conter classificações inconsistentes. Os agentes devem confirmar cada problema no código atual antes de modificar sua severidade ou implementar a solução.
+
+Não reduza a severidade de um finding sem justificativa técnica.
+
+---
+
+# 4. Agente 1 — Architect
+
+## Missão
+
+Coordenar a consistência arquitetural das correções da Fase 2.
+
+### Responsabilidades
+
+1. Analisar os findings consolidados.
+2. Definir a estratégia de correção.
+3. Identificar dependências entre agentes.
+4. Validar a centralização da configuração da API.
+5. Validar a estratégia de carregamento do ALTCHA.
+6. Avaliar as configurações de CORS.
+7. Avaliar a separação entre liveness e readiness.
+8. Avaliar a documentação OpenAPI e o mecanismo real de autenticação.
+9. Garantir aderência à Clean Architecture e ao BFF.
+10. Revisar as decisões dos demais agentes.
+
+### Health checks
+
+Separar corretamente:
+
+- Liveness: verifica se o processo está vivo, sem depender de serviços externos.
+- Readiness: verifica se a aplicação está apta a receber requisições, podendo verificar banco e dependências.
+
+Evitar que falhas de dependências externas provoquem reinicializações desnecessárias do processo.
+
+### CORS
+
+Revisar:
+
+- Configuração de desenvolvimento.
+- Configuração de produção.
+- `CORS_ALLOWED_ORIGINS`.
+- `Cors__UseProductionPolicy`.
+- Comportamento quando a configuração obrigatória estiver ausente.
+- Comportamento com cookies e credenciais.
+- Ausência de curingas incompatíveis com credenciais.
+
+Não permitir que a aplicação inicie em produção com CORS inseguro ou configuração obrigatória ausente.
+
+### Entregável
+
+`docs/audits/phase-2-fix/architect-plan.md`
+
+O agente deve documentar:
+- Estratégia.
+- Dependências.
+- Decisões técnicas.
+- Arquivos afetados.
+- Riscos.
+- Critérios de aceite.
+
+O Architect deve acompanhar a implementação, mas não deve assumir alterações de responsabilidade dos outros agentes sem necessidade.
+
+---
+
+# 5. Agente 2 — Backend .NET
+
+## Missão
+
+Corrigir os problemas do backend identificados na auditoria.
+
+### HIGH-001 — Geração uniforme do código
+
+Substituir a geração baseada em módulo por uma abordagem sem viés de módulo.
+
+Utilizar:
+
+`RandomNumberGenerator.GetInt32(1_000_000)`
+
+Formatar o resultado com seis dígitos, preservando zeros à esquerda.
+
+Requisitos:
+- Continuar utilizando CSPRNG.
+- Não utilizar `Random`.
+- Não reduzir a entropia.
+- Não alterar o formato de seis dígitos.
+- Criar testes para verificar formato e intervalo.
+
+### HIGH-002 — Tratamento da resposta do Resend
+
+Revisar `ResendEmailSender`.
+
+Não considerar uma resposta não nula como prova suficiente de envio bem-sucedido.
+
+Verificar a API e a versão do SDK efetivamente utilizadas.
+
+Implementar tratamento correto para:
+- Resposta de sucesso.
+- Ausência de identificador de envio, quando aplicável.
+- Resposta inválida.
+- Exceções específicas do SDK.
+- Erros HTTP.
+- Timeout.
+- Indisponibilidade do provedor.
+
+Não registrar API keys, códigos de autenticação ou informações sensíveis.
+
+Não afirmar que o e-mail foi enviado quando o provedor não confirmou a operação.
+
+Garantir que a falha do provedor não permita autenticação com um código cujo envio não foi confirmado.
+
+Revisar a consistência entre:
+- Criação do código.
+- Persistência.
+- Envio do e-mail.
+- Invalidação em caso de falha.
+
+Evitar deixar códigos ativos sem possibilidade de utilização pelo usuário.
+
+### MED-001 — Rate limiting
+
+Reavaliar o limite de cinco requisições por minuto por IP.
+
+O relatório recomenda 20 requisições por minuto, mas não implemente o novo valor automaticamente.
+
+Analise:
+- Proteção contra abuso.
+- Usuários em redes compartilhadas.
+- NAT.
+- Solicitações por IP.
+- Solicitações por conta.
+- Limites independentes.
+- Possibilidade de bypass.
+
+Defina limites coerentes com as regras de autenticação já aprovadas.
+
+Preservar:
+- Três solicitações por conta por hora.
+- Intervalo de 60 segundos entre reenvios.
+- Proteção contra brute force.
+
+Documentar os valores finais e seus motivos.
+
+### MED-002 — Idempotência
+
+Avaliar a implementação de idempotência para `RequestEmailCode`.
+
+Objetivo:
+Evitar envios duplicados em situações de double-click, retry de rede ou requisições repetidas.
+
+Requisitos:
+- Definir escopo da chave de idempotência.
+- Validar sua associação ao usuário e à operação.
+- Definir período de validade.
+- Garantir comportamento consistente em requisições simultâneas.
+- Não permitir reutilização indevida da mesma chave para operações diferentes.
+- Evitar persistência desnecessária de dados sensíveis.
+- Garantir compatibilidade com rate limiting.
+
+Avaliar se a idempotência pode ser implementada com a persistência atual ou se exige uma nova entidade/tabela.
+
+Se exigir migration, apresentar a necessidade ao Architect e ao Database Specialist antes de implementar.
+
+Não adicionar complexidade desnecessária.
+
+### MED-003 — Problem Details
+
+Padronizar os erros da API conforme RFC 9457.
+
+Garantir:
+- Formato consistente.
+- Status HTTP correto.
+- Type e title apropriados.
+- Correlation ID.
+- Ausência de stack traces em produção.
+- Ausência de detalhes internos.
+- Tratamento de erros de validação.
+- Consistência com os erros já utilizados pelo frontend.
+
+Não expor se um e-mail está cadastrado.
+
+### LOW-001 — Challenge desabilitado
+
+Revisar o comportamento de `AltchaService` quando `Auth__UseCaptcha=false`.
+
+Evitar retornar um challenge vazio que possa ser interpretado como válido.
+
+O contrato deve representar claramente que o CAPTCHA está desabilitado.
+
+Não exigir challenge no fluxo local quando a configuração estiver como `false`.
+
+Não remover a capacidade de habilitar o ALTCHA futuramente.
+
+### LOW-002 — Swagger
+
+Corrigir a documentação OpenAPI para refletir o mecanismo de autenticação real.
+
+A aplicação utiliza cookies gerenciados pelo BFF.
+
+Não documentar Bearer JWT como mecanismo de autenticação principal se ele não for utilizado.
+
+Documentar corretamente os requisitos de sessão e CSRF.
+
+### Requisitos gerais
+
+- Preservar Clean Architecture.
+- Preservar os contratos existentes, exceto quando uma alteração for indispensável e aprovada.
+- Não introduzir dependências sem justificativa.
+- Não utilizar repositórios genéricos sem necessidade.
+- Não expor dados sensíveis.
+- Criar testes unitários e de integração para as mudanças.
+
+### Entregável
+
+`docs/audits/phase-2-fix/backend-report.md`
+
+---
+
+# 6. Agente 3 — Frontend React
+
+## Missão
+
+Corrigir os problemas do frontend relacionados à autenticação.
+
+### CRIT-001 — Reconstrução incorreta do e-mail
+
+Corrigir `CodeVerificationForm.tsx`.
+
+O frontend não deve reconstruir o e-mail original a partir de `maskedEmail`.
+
+O e-mail deve ser preservado corretamente durante a navegação entre as etapas de autenticação.
+
+Requisitos:
+- Preservar o endereço original em estado controlado.
+- Utilizar o valor original nas chamadas necessárias à API.
+- Utilizar o e-mail mascarado apenas para exibição.
+- Não reconstruir informações usando regex sobre o valor mascarado.
+- Não persistir o e-mail em localStorage ou sessionStorage sem necessidade.
+- Evitar exposição em logs.
+- Garantir que o estado seja perdido após a conclusão ou cancelamento do fluxo, quando apropriado.
+
+Criar testes para:
+- E-mails curtos.
+- E-mails longos.
+- Domínios diferentes.
+- Subdomínios.
+- Caracteres especiais válidos.
+- Endereços com diferentes comprimentos de parte local.
+
+### CRIT-002 / HIGH-003 / HIGH-004 — URL da API
+
+Eliminar fallbacks hardcoded para:
+- `http://localhost:8081`
+- `https://localhost:7001`
+
+Centralizar a configuração da URL da API em um único módulo de infraestrutura.
+
+Requisitos:
+- Utilizar `VITE_API_BASE_URL`.
+- Validar a configuração no startup do frontend.
+- Não permitir build de produção com variável ausente.
+- Não utilizar fallback silencioso.
+- Documentar as variáveis necessárias.
+- Separar configuração de desenvolvimento e produção.
+- Evitar URLs duplicadas em componentes.
+
+O frontend deve apresentar erro claro quando a configuração estiver ausente ou inválida.
+
+Se a arquitetura atual utilizar proxy reverso ou URLs relativas, respeitar a estratégia existente, em vez de introduzir uma URL absoluta desnecessária.
+
+### CRIT-003 / HIGH-005 — ALTCHA sem CDN externo
+
+Revisar `AltchaWidget.tsx`.
+
+Eliminar a dependência de carregamento de script executável diretamente de CDN externo sem SRI.
+
+Preferir, nesta ordem:
+
+1. Dependência oficial instalada e versionada no projeto, se compatível com a implementação existente.
+2. Empacotamento local pelo Vite, respeitando licença e documentação oficial.
+3. Outra estratégia tecnicamente segura, aprovada pelo Architect.
+
+Requisitos:
+- Não carregar scripts executáveis de CDN sem integridade verificável.
+- Não utilizar `eval`.
+- Não introduzir `unsafe-eval` na CSP.
+- Preservar o funcionamento do ALTCHA.
+- Evitar versões flutuantes.
+- Respeitar a licença do pacote.
+- Documentar a dependência e sua versão.
+- Não remover a integração ALTCHA.
+
+Como `Auth__UseCaptcha=false` atualmente, o frontend deve respeitar o modo desabilitado e não exigir interação com o widget.
+
+### MED-006 — Payload ALTCHA em variável global
+
+Remover o uso de:
+
+`window.__altchaPayload`
+
+Substituir por gerenciamento local com `useRef` ou mecanismo equivalente adequado ao ciclo de vida do componente.
+
+Requisitos:
+- Evitar estado global.
+- Evitar compartilhamento acidental entre formulários.
+- Limpar o payload quando necessário.
+- Impedir envio de payload antigo.
+- Garantir compatibilidade com o ciclo de vida React.
+- Não alterar a validação server-side.
+
+### LOW-003 — Auto-submit
+
+Avaliar o auto-submit após colar os seis dígitos.
+
+O comportamento deve ser consistente e previsível.
+
+Não remover automaticamente sem avaliar UX e acessibilidade.
+
+Se mantido:
+- Garantir que não haja submissões duplicadas.
+- Desabilitar durante o processamento.
+- Evitar reenvio por mudanças de estado.
+- Garantir acessibilidade por teclado.
+
+Se removido:
+- Exibir ação clara para confirmar o código.
+
+O QA Engineer deve validar a decisão.
+
+### LOW-004 — API_BASE_URL duplicada
+
+Centralizar a configuração e o cliente HTTP.
+
+Evitar que cada componente defina sua própria URL.
+
+Manter componentes independentes da infraestrutura HTTP.
+
+### Entregável
+
+`docs/audits/phase-2-fix/frontend-report.md`
+
+---
+
+# 7. Agente 4 — Database Specialist
+
+## Missão
+
+Avaliar e apoiar as mudanças de persistência relacionadas à autenticação.
+
+### Responsabilidades
+
+1. Revisar o modelo atual de códigos de autenticação.
+2. Avaliar persistência de idempotência.
+3. Avaliar concorrência em solicitações simultâneas.
+4. Avaliar consumo atômico de códigos.
+5. Verificar índices e constraints.
+6. Verificar consistência das transações.
+7. Avaliar limpeza de registros expirados.
+8. Garantir isolamento entre usuários.
+
+### Idempotência
+
+Se a implementação de MED-002 exigir persistência:
+
+- Definir estrutura mínima.
+- Avaliar índice único.
+- Definir expiração.
+- Avaliar concorrência.
+- Evitar armazenar payloads sensíveis.
+- Garantir que chaves de idempotência não sejam reutilizadas indevidamente.
+
+Apresentar a proposta ao Architect antes de criar migration.
+
+### Migrations
+
+Se uma migration for indispensável:
+- Explicar a necessidade.
+- Verificar compatibilidade com o banco atual.
+- Garantir estratégia incremental.
+- Evitar perda de dados.
+- Seguir Expand and Contract quando aplicável.
+- Criar testes de migration quando viável.
+
+Não alterar o banco de produção.
+
+### Testes
+
+Criar ou apoiar testes para:
+- Duas requisições simultâneas.
+- Consumo único.
+- Idempotência.
+- Reenvio.
+- Integridade dos registros.
+- Isolamento entre usuários.
+
+### Entregável
+
+`docs/audits/phase-2-fix/database-report.md`
+
+Se não houver necessidade de alterações no banco, registrar explicitamente que o schema foi analisado e permaneceu inalterado.
+
+---
+
+# 8. Agente 5 — QA Engineer
+
+## Missão
+
+Criar uma estratégia de testes abrangente e validar todas as correções.
+
+O QA Engineer deve atuar desde o planejamento, não somente após o término da implementação.
+
+### Etapa A — Inventário
+
+Antes das correções:
+- Identificar testes existentes.
+- Identificar testes placeholder.
+- Identificar lacunas.
+- Definir matriz de testes.
+- Alinhar com os agentes responsáveis.
+
+### Etapa B — Testes unitários backend
+
+Criar testes para:
+
+**CodeGenerator**
+- Geração de seis dígitos.
+- Preservação de zeros à esquerda.
+- Intervalo válido.
+- Uso da implementação criptográfica adequada.
+
+**CodeHasher**
+- Hash consistente.
+- Validação correta.
+- Comparação segura.
+- Rejeição de códigos inválidos.
+
+**Autenticação**
+- Código correto.
+- Código incorreto.
+- Código expirado.
+- Código consumido.
+- Tentativas excedidas.
+- Invalidação anterior.
+- E-mail inexistente.
+- Resposta genérica.
+
+**Resend**
+- Sucesso.
+- Falha do provedor.
+- Timeout.
+- Resposta inesperada.
+- Ausência de identificador quando obrigatório.
+
+**Rate limiting**
+- Limite por IP.
+- Limite por conta.
+- Intervalo de reenvio.
+- Limite por hora.
+
+**Idempotência**
+- Requisições repetidas.
+- Requisições concorrentes.
+- Reutilização indevida de chave.
+- Expiração da chave.
+
+### Etapa C — Testes de integração backend
+
+Utilizar SQL Server real em ambiente de testes.
+
+Avaliar a adoção de Testcontainers com Docker, caso seja compatível com a estrutura do projeto.
+
+Não substituir testes reais de persistência por mocks.
+
+Criar testes para:
+- Persistência de códigos.
+- Transações.
+- Consumo atômico.
+- Concorrência.
+- Expiração.
+- Idempotência.
+- Criação e revogação de sessões.
+
+Utilizar Resend fake/mock.
+
+Nenhum e-mail real deve ser enviado durante os testes automatizados.
+
+### Etapa D — Testes frontend
+
+Utilizar Vitest e React Testing Library, conforme a stack existente.
+
+Criar testes para:
+- LoginForm.
+- CodeVerificationForm.
+- Preservação do e-mail original.
+- Exibição do e-mail mascarado.
+- Erros da API.
+- Loading.
+- Reenvio.
+- Cooldown.
+- Código incompleto.
+- Código incorreto.
+- Auto-submit, se mantido.
+- Configuração ausente da API.
+- Integração ALTCHA desabilitada.
+
+Avaliar Playwright para fluxos end-to-end, se já estiver configurado ou se sua inclusão for aprovada pelo Architect.
+
+### Etapa E — Testes de segurança
+
+Validar:
+- Usuário comum não acessa endpoints administrativos.
+- Usuário comum não altera privilégios.
+- CSRF.
+- CORS.
+- IDOR.
+- Isolamento entre usuários.
+- Cookies.
+- Ausência de tokens no storage.
+- Ausência de dados sensíveis em logs.
+
+### Etapa F — ALTCHA
+
+Manter `Auth__UseCaptcha=false`.
+
+Testar:
+- Fluxo sem challenge.
+- Ausência de dependência visual ou funcional do widget quando desabilitado.
+- Comportamento da API.
+
+Para `Auth__UseCaptcha=true`:
+- Realizar inspeção estática.
+- Não simular aprovação funcional.
+- Registrar `NOT TESTED`.
+- Manter a pendência para ambiente compatível.
+
+### Etapa G — Cobertura
+
+Buscar cobertura mínima de 80% para o código de autenticação e suas regras de negócio críticas.
+
+A cobertura deve ser calculada sobre o escopo de autenticação, não sobre todo o repositório.
+
+Não escrever testes artificiais apenas para elevar percentual.
+
+Priorizar:
+- Regras de negócio.
+- Cenários negativos.
+- Concorrência.
+- Segurança.
+- Integrações críticas.
+
+O percentual de cobertura não substitui a análise da qualidade dos testes.
+
+### Entregável
+
+`docs/audits/phase-2-fix/qa-report.md`
+
+---
+
+# 9. Agente 6 — Code Reviewer
+
+## Missão
+
+Atuar como revisor independente de todas as correções.
+
+O Code Reviewer não deve implementar alterações.
+
+### Revisar
+
+- Alterações do Backend .NET.
+- Alterações do Frontend React.
+- Alterações de banco.
+- Testes unitários.
+- Testes de integração.
+- Configurações.
+- Segurança.
+- Compatibilidade arquitetural.
+
+### Verificar especialmente
+
+1. O e-mail original está sendo preservado corretamente?
+2. O frontend deixou de usar fallbacks hardcoded?
+3. A URL da API está centralizada?
+4. O ALTCHA deixou de depender de script externo sem integridade?
+5. O ALTCHA continua funcionalmente preparado para ser habilitado?
+6. O código de seis dígitos é gerado sem viés de módulo?
+7. O Resend tem tratamento correto de falhas?
+8. A idempotência evita operações duplicadas?
+9. O rate limiting continua protegendo contra abuso?
+10. Problem Details está consistente?
+11. Liveness e readiness estão separados?
+12. CORS está configurado de forma segura?
+13. O Swagger representa a autenticação por cookie?
+14. Os testes realmente cobrem os cenários relevantes?
+15. Há regressões em funcionalidades existentes?
+
+### Critérios de rejeição
+
+O Code Reviewer deve solicitar alterações se encontrar:
+- Vulnerabilidades.
+- Falhas funcionais.
+- Regressões.
+- Testes ausentes em caminhos críticos.
+- Complexidade desnecessária.
+- Violações arquiteturais.
+- Evidências insuficientes.
+- Código duplicado.
+- Tratamento incorreto de erros.
+
+**Entregável:** `docs/audits/phase-2-fix/code-review-report.md`
+
+---
+
+# 10. Ordem de execução
+
+O Orchestrator deve coordenar o trabalho nesta sequência:
+
+## Fase A — Planejamento
+
+1. Architect analisa o relatório.
+2. Backend, Frontend e Database analisam suas respectivas tarefas.
+3. QA prepara a matriz de testes.
+4. Orchestrator consolida o plano.
+5. Orchestrator confirma dependências e arquivos que serão alterados.
+
+Não iniciar alterações antes de concluir o planejamento.
+
+## Fase B — Implementação
+
+Executar em paralelo quando possível:
+
+- Backend .NET: HIGH-001, HIGH-002, MED-001, MED-002, MED-003, LOW-001 e LOW-002.
+- Frontend React: CRIT-001, CRIT-002, CRIT-003, MED-006, LOW-003 e LOW-004.
+- Database Specialist: apoiar MED-002 e validar persistência e concorrência.
+- Architect: acompanhar decisões, CORS, health checks e integração.
+
+Se uma correção depender de outra, respeitar a dependência.
+
+O QA Engineer deve criar testes em paralelo sempre que os contratos e comportamentos esperados já estiverem definidos.
+
+## Fase C — Integração
+
+Após a implementação:
+
+1. Integrar alterações.
+2. Resolver conflitos.
+3. Executar `dotnet build`.
+4. Executar `dotnet test`.
+5. Executar `npm run build`.
+6. Executar `npm test`.
+7. Executar testes de integração.
+8. Executar Docker Compose.
+9. Validar os fluxos de autenticação.
+10. Revisar logs e erros.
+
+Não declarar sucesso apenas porque o build passou.
+
+## Fase D — Revisão independente
+
+1. Code Reviewer revisa o diff completo.
+2. QA executa novamente os testes relevantes.
+3. Architect confirma a consistência.
+4. Agentes corrigem eventuais problemas identificados.
+5. Repetir os testes afetados.
+
+O Code Reviewer permanece sem permissão para editar.
+
+## Fase E — Encerramento
+
+O Orchestrator consolida os resultados.
+
+Nenhuma correção será considerada concluída sem:
+- Implementação.
+- Testes.
+- Evidências.
+- Revisão.
+- Documentação.
+
+---
+
+# 11. Restrições obrigatórias
+
+## ALTCHA
+
+A variável local permanece:
+
+`Auth__UseCaptcha=false`
+
+Não alterar esse valor.
+
+Não remover o ALTCHA.
+
+Não afirmar que o ALTCHA habilitado foi testado.
+
+A correção do carregamento do widget deve preservar a possibilidade de habilitá-lo posteriormente.
+
+## Autenticação
+
+Não alterar:
+- Fluxo de autenticação por e-mail.
+- Prazo de validade de dez minutos.
+- Seis dígitos.
+- Cinco tentativas.
+- Uso único.
+- Sessão BFF.
+- Cookies HttpOnly.
+- Regras administrativas.
+- MFA administrativo.
+
+Mudanças necessárias nesses contratos devem ser apresentadas ao Architect e aprovadas pelo Orchestrator antes da implementação.
+
+## Infraestrutura e segurança
+
+- Não utilizar credenciais reais de produção.
+- Não enviar e-mails reais.
+- Não colocar secrets em arquivos.
+- Não expor dados sensíveis.
+- Não desabilitar mecanismos de segurança.
+- Não adicionar permissões excessivas.
+- Não alterar infraestrutura de produção.
+- Não iniciar a Fase 3.
+- Não implementar criptografia de dados menstruais nesta tarefa.
+
+## Dependências
+
+Não adicionar bibliotecas sem justificativa.
+
+Antes de adicionar qualquer dependência:
+- Verificar se já existe solução no projeto.
+- Verificar compatibilidade com .NET 10 ou Vite.
+- Verificar manutenção e segurança.
+- Verificar licença.
+- Informar ao Architect.
+- Documentar a decisão.
+
+---
+
+# 12. Relatório final obrigatório
+
+Criar:
+
+`docs/audits/phase-2-fix/FINAL-REPORT.md`
+
+O relatório deve conter:
+
+## A. Resumo executivo
+
+- Situação inicial.
+- Correções realizadas.
+- Problemas não corrigidos.
+- Riscos restantes.
+- Resultado final.
+
+## B. Matriz de findings
+
+| Finding | Status inicial | Status final | Agente | Evidência |
+|---|---|---|---|---|
+| CRIT-001 | | | | |
+| CRIT-002 | | | | |
+| CRIT-003 | | | | |
+| HIGH-001 | | | | |
+| HIGH-002 | | | | |
+| MED-001 | | | | |
+| MED-002 | | | | |
+| MED-003 | | | | |
+| MED-004 | | | | |
+| MED-005 | | | | |
+| MED-006 | | | | |
+| LOW-001 | | | | |
+| LOW-002 | | | | |
+| LOW-003 | | | | |
+| LOW-004 | | | | |
+
+Para findings duplicados, informar os identificadores consolidados.
+
+Status finais possíveis:
+- FIXED
+- PARTIALLY FIXED
+- NOT FIXED
+- NOT TESTED
+- NOT APPLICABLE
+
+## C. Arquivos alterados
+
+Listar:
+- Arquivo.
+- Agente responsável.
+- Resumo da alteração.
+- Justificativa.
+
+## D. Testes
+
+Apresentar:
+- Comandos executados.
+- Resultados.
+- Quantidade de testes.
+- Cobertura de autenticação.
+- Falhas.
+- Testes não executados.
+- Limitações.
+
+## E. Revisão de código
+
+Informar:
+- Resultado do Code Reviewer.
+- Findings adicionais.
+- Regressões.
+- Pendências.
+
+## F. Segurança
+
+Confirmar:
+- Autenticação.
+- Código de uso único.
+- Rate limiting.
+- Sessões.
+- Cookies.
+- CSRF.
+- CORS.
+- Autorização.
+- Isolamento entre usuários.
+- Tratamento de erros.
+- Logs.
+
+## G. Pendências futuras
+
+Registrar explicitamente:
+- Teste funcional do ALTCHA habilitado em ambiente compatível.
+- Verificação do domínio de envio Resend em produção.
+- Configuração de Azure Key Vault em produção.
+- Configuração de Sentry/Application Insights.
+- Testes de carga do rate limiting.
+- Outros itens que dependam de infraestrutura externa.
+
+## H. Veredito
+
+Escolher um:
+
+- `READY FOR FINAL REVIEW`
+- `NOT READY`
+
+Somente declarar `READY FOR FINAL REVIEW` quando:
+- Todos os findings CRITICAL e HIGH estiverem corrigidos.
+- Não houver regressões.
+- Testes críticos estiverem aprovados.
+- Code Reviewer aprovar as alterações.
+- QA confirmar os resultados.
+
+A pendência funcional do ALTCHA habilitado deve continuar explícita, mas não impede por si só a conclusão das correções locais.
+
+---
+
+# 13. Autorização e encerramento
+
+Você está autorizado a implementar as correções descritas neste documento, respeitando todas as restrições.
+
+Não inicie a Fase 3.
+
+Não faça refatorações não relacionadas aos findings sem justificativa e autorização.
+
+Não faça commit ou push automaticamente.
+
+Ao concluir, apresente:
+1. Relatório final.
+2. Findings corrigidos e pendentes.
+3. Arquivos alterados.
+4. Testes executados.
+5. Cobertura alcançada.
+6. Resultado da revisão independente.
+7. Pendências para ambiente futuro.
+
+Depois, aguarde minha autorização para a próxima etapa.

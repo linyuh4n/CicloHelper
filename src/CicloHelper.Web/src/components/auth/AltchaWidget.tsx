@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState, useCallback } from "react";
 
 export interface AltchaChallengeData {
@@ -69,7 +70,9 @@ export function AltchaWidget({
   useEffect(() => {
     if (typeof window !== "undefined" && !window.customElements.get("altcha-widget")) {
       const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/altcha@3.6.0/dist/external/altcha.min.js";
+      script.src = "/altcha.min.js";
+      script.integrity = "sha384-G+yXXWlBrHJQX8jc+GVqB+j7hC35lDVNqrLHVfN9U0IlAK8IqKgmHf5T/1+5OJo4";
+      script.crossOrigin = "anonymous";
       script.async = true;
       script.onload = () => { setIsReady(true); };
       script.onerror = () => { handlersRef.current.onError("Falha ao carregar o widget de verificação. Tente recarregar a página."); };

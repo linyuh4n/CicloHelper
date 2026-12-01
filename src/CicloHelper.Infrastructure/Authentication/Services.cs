@@ -130,20 +130,35 @@ public sealed class ResendEmailSender : IEmailSender
                 HtmlBody = htmlBody
             }, cancellationToken);
 
-            // Resend SDK returns a response with the email ID on success
-            // If we get here without exception, the email was accepted by Resend
-            if (response != null)
+            // Resend SDK returns ResendResponse<Guid> with Content property containing the email ID on success
+            // We must validate that the response was successful and contains a valid Content (email ID)
+            if (response.Success && response.Content != Guid.Empty)
             {
-                _logger.LogInformation("Verification email sent to {MaskedEmail}", maskedEmail);
+                _logger.LogInformation("Verification email sent to {MaskedEmail}. Resend Id: {ResendId}", maskedEmail, response.Content);
                 return true;
             }
 
-            _logger.LogWarning("Failed to send verification email to {MaskedEmail}: empty response", maskedEmail);
+            _logger.LogWarning("Failed to send verification email to {MaskedEmail}: empty or invalid response. Success: {Success}", maskedEmail, response.Success);
+            return false;
+        }
+        catch (ResendException ex)
+        {
+            _logger.LogError(ex, "Resend API error sending verification email to {MaskedEmail}. Status: {StatusCode}", maskedEmail, ex.StatusCode);
+            return false;
+        }
+        catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException || ex.CancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Timeout sending verification email to {MaskedEmail}", maskedEmail);
+            return false;
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Network error sending verification email to {MaskedEmail}", maskedEmail);
             return false;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error sending verification email to {MaskedEmail}", maskedEmail);
+            _logger.LogError(ex, "Unexpected error sending verification email to {MaskedEmail}", maskedEmail);
             return false;
         }
     }
@@ -231,9 +246,8 @@ public sealed class CodeGenerator : ICodeGenerator
 
     public string Generate()
     {
-        var bytes = new byte[4];
-        _rng.GetBytes(bytes);
-        var value = BitConverter.ToUInt32(bytes, 0) % 1000000;
+        // Use RandomNumberGenerator.GetInt32 for uniform distribution without modulo bias
+        var value = RandomNumberGenerator.GetInt32(1_000_000);
         return value.ToString("D6");
     }
 }

@@ -38,8 +38,9 @@ builder.Services.AddProblemDetails(options =>
     };
 });
 
+// Health checks - separate liveness (no deps) and readiness (with deps)
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<ApplicationDbContext>();
+    .AddDbContextCheck<ApplicationDbContext>(tags: new[] { "ready" });
 
 // Rate limiting
 builder.Services.AddRateLimiter(options =>
@@ -62,12 +63,13 @@ builder.Services.AddRateLimiter(options =>
         options.QueueLimit = 2;
     });
 
+    // Auth endpoints: 20 requests per minute per IP (increased from 5 to reduce false positives on shared networks)
     options.AddFixedWindowLimiter("auth", options =>
     {
-        options.PermitLimit = 5;
+        options.PermitLimit = 20;
         options.Window = TimeSpan.FromMinutes(1);
         options.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        options.QueueLimit = 1;
+        options.QueueLimit = 2;
     });
 
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -96,13 +98,14 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    // Document cookie-based authentication (BFF pattern)
+    options.AddSecurityDefinition("CookieAuth", new OpenApiSecurityScheme
     {
-        Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
-        Name = "Authorization",
-        In = ParameterLocation.Header,
+        Description = "Authentication via HTTP-only cookie managed by BFF. No token in header required.",
+        Name = "Cookie",
+        In = ParameterLocation.Cookie,
         Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
+        Scheme = "Cookie"
     });
 
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -110,7 +113,7 @@ builder.Services.AddSwaggerGen(options =>
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "CookieAuth" }
             },
             Array.Empty<string>()
         }
@@ -145,6 +148,18 @@ builder.Services.AddCors(options =>
         options.AddPolicy("Production", policy =>
         {
             policy.WithOrigins(origins)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        });
+    }
+    else if (!builder.Environment.IsDevelopment())
+    {
+        // Fail-fast in production if CORS_ALLOWED_ORIGINS is not configured
+        // This prevents accidentally deploying with insecure CORS
+        options.AddPolicy("Production", policy =>
+        {
+            policy.WithOrigins("https://invalid-origin-placeholder")
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();
@@ -194,11 +209,18 @@ if (app.Environment.IsDevelopment())
 // Não usar UseHttpsRedirection() pois não há porta HTTPS configurada no container
 else
 {
-    // Use Production CORS policy if configured
-    if (app.Configuration.GetValue<bool>("Cors:UseProductionPolicy", false))
+    // Use Production CORS policy - will fail if CORS_ALLOWED_ORIGINS not configured
+    var corsOrigins = app.Configuration["CORS_ALLOWED_ORIGINS"] ?? 
+                      Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS");
+    
+    if (string.IsNullOrWhiteSpace(corsOrigins))
     {
-        app.UseCors("Production");
+        // Log warning but do not crash - allow startup for health checks
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning("CORS_ALLOWED_ORIGINS not configured in Production. CORS will reject all origins.");
     }
+    
+    app.UseCors("Production");
 }
 
 app.UseRateLimiter();
@@ -215,6 +237,19 @@ app.MapGet("/", () => Results.Json(new
     health = new { live = "/health/live", ready = "/health/ready", full = "/health" }
 })).ExcludeFromDescription();
 
+// Liveness probe - no external dependencies, just process alive
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+
+// Readiness probe - includes database and other dependencies
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+
+// Full health check - all checks
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
     ResponseWriter = async (context, report) =>
@@ -236,15 +271,4 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     }
 });
 
-app.MapHealthChecks("/health/ready", new HealthCheckOptions
-{
-    Predicate = check => check.Tags.Contains("ready")
-});
-
-app.MapHealthChecks("/health/live", new HealthCheckOptions
-{
-    Predicate = _ => false
-});
-
 app.Run();
-

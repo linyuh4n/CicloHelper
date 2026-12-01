@@ -43,7 +43,7 @@ public sealed class AuthController : ControllerBase
 
     /// <summary>
     /// Generates a new ALTCHA challenge for the frontend.
-    /// Returns empty challenge if CAPTCHA is disabled.
+    /// Returns null fields if CAPTCHA is disabled.
     /// </summary>
     [HttpGet("altcha/challenge")]
     [ProducesResponseType<ContractsAltchaChallengeResponse>(StatusCodes.Status200OK)]
@@ -52,6 +52,12 @@ public sealed class AuthController : ControllerBase
     public async Task<ActionResult<ContractsAltchaChallengeResponse>> GetAltchaChallenge(CancellationToken cancellationToken)
     {
         var challenge = await _altchaService.GenerateChallengeAsync(cancellationToken);
+
+        if (challenge == null)
+        {
+            // CAPTCHA is disabled - return empty challenge
+            return Ok(new ContractsAltchaChallengeResponse(null, null, null, null, null, null));
+        }
 
         return Ok(new ContractsAltchaChallengeResponse(
             Challenge: challenge.Challenge,

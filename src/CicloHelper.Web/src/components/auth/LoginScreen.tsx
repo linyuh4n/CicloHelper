@@ -1,3 +1,4 @@
+
 import { useState, useCallback } from "react";
 import { LoginForm } from "./LoginForm";
 import { CodeVerificationForm } from "./CodeVerificationForm";
@@ -12,9 +13,11 @@ export function LoginScreen({ onClose }: LoginScreenProps) {
   const [step, setStep] = useState<LoginStep>("email");
   const [maskedEmail, setMaskedEmail] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [email, setEmail] = useState("");
 
   const handleCodeSent = useCallback((email: string, cooldown: number) => {
     setMaskedEmail(email);
+    setEmail(email);
     setResendCooldown(cooldown);
     setStep("code");
   }, []);
@@ -27,6 +30,7 @@ export function LoginScreen({ onClose }: LoginScreenProps) {
     setStep("email");
     setMaskedEmail("");
     setResendCooldown(0);
+    setEmail("");
   }, []);
 
   const handleResend = useCallback(() => {
@@ -48,7 +52,7 @@ export function LoginScreen({ onClose }: LoginScreenProps) {
       </div>
 
       <div className="bg-white py-8 px-6 shadow-sm rounded-2xl border border-gray-100 relative">
-        {step === "email" ? (<LoginForm onCodeSent={handleCodeSent} onError={handleError} />) : (<CodeVerificationForm maskedEmail={maskedEmail} resendCooldownSeconds={resendCooldown} onVerified={handleCodeVerified} onBackToEmail={handleBackToEmail} onResend={handleResend} onError={handleError} />)}
+        {step === "email" ? (<LoginForm onCodeSent={handleCodeSent} onError={handleError} />) : (<CodeVerificationForm email={email} maskedEmail={maskedEmail} resendCooldownSeconds={resendCooldown} onVerified={handleCodeVerified} onBackToEmail={handleBackToEmail} onResend={handleResend} onError={handleError} />)}
       </div>
 
       <p className="text-center text-sm text-gray-500">Ao continuar, você concorda com nossos <a href="#" className="text-primary hover:underline">Termos de Uso</a> e <a href="#" className="text-primary hover:underline">Política de Privacidade</a>.</p>
