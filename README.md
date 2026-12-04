@@ -2,6 +2,9 @@
 
 Aplicação web para acompanhamento do ciclo menstrual, bem-estar, diário pessoal, nutrição e exercícios.
 
+## IA first
+100% code vibe
+
 ## 📋 Visão Geral
 
 O CicloHelper é uma plataforma completa desenvolvida com foco em **privacidade**, **segurança** e **experiência do usuário**. Construída como um **Modular Monolith** com Clean Architecture, preparada para evoluir para um SaaS escalável.
