@@ -3,7 +3,7 @@
 Aplicação web para acompanhamento do ciclo menstrual, bem-estar, diário pessoal, nutrição e exercícios.
 
 ## IA first
-100% code vibe
+100% code vibing
 
 ## 📋 Visão Geral
 
