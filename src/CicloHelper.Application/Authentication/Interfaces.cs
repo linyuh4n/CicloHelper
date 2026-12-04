@@ -10,6 +10,13 @@ public interface IEmailVerificationCodeRepository
     Task<int> CountRecentRequestsAsync(string normalizedEmail, DateTimeOffset since, CancellationToken cancellationToken = default);
 }
 
+public interface IIdempotencyKeyRepository
+{
+    Task<IdempotencyKey?> GetByKeyAndOperationAsync(string key, string operationType, CancellationToken cancellationToken = default);
+    Task AddAsync(IdempotencyKey idempotencyKey, CancellationToken cancellationToken = default);
+    Task UpdateAsync(IdempotencyKey idempotencyKey, CancellationToken cancellationToken = default);
+}
+
 public interface IUserRepository
 {
     Task<User?> GetByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
@@ -53,3 +60,9 @@ public interface ISessionService
 }
 
 public sealed record SessionInfo(Guid UserId, string Role, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+public interface ICleanupService
+{
+    Task CleanupExpiredCodesAsync(CancellationToken cancellationToken = default);
+    Task CleanupExpiredIdempotencyKeysAsync(CancellationToken cancellationToken = default);
+}

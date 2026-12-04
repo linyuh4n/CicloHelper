@@ -2,6 +2,7 @@ namespace CicloHelper.Infrastructure.Persistence;
 
 using CicloHelper.Domain;
 using CicloHelper.Domain.Authentication;
+using CicloHelper.Domain.MenstrualTracking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System.Linq.Expressions;
@@ -14,6 +15,8 @@ public sealed class ApplicationDbContext : DbContext, IApplicationDbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<EmailVerificationCode> EmailVerificationCodes => Set<EmailVerificationCode>();
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+    public DbSet<MenstrualPeriod> MenstrualPeriods => Set<MenstrualPeriod>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,6 +39,7 @@ public sealed class ApplicationDbContext : DbContext, IApplicationDbContext
 
         ConfigureUser(modelBuilder);
         ConfigureEmailVerificationCode(modelBuilder);
+        ConfigureIdempotencyKey(modelBuilder);
     }
 
     private static void ConfigureUser(ModelBuilder modelBuilder)
@@ -71,6 +75,29 @@ public sealed class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasIndex(e => new { e.NormalizedEmail, e.ExpiresAtUtc, e.UsedAtUtc, e.InvalidatedAtUtc })
                 .HasDatabaseName("IX_EmailVerificationCodes_Email_Expires_Used_Invalidated");
             entity.HasIndex(e => e.CorrelationId).IsUnique().HasDatabaseName("IX_EmailVerificationCodes_CorrelationId");
+        });
+    }
+
+    private static void ConfigureIdempotencyKey(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<IdempotencyKey>(entity =>
+        {
+            entity.ToTable("IdempotencyKeys");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Key).IsRequired().HasMaxLength(128);
+            entity.Property(e => e.OperationType).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.NormalizedEmail).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.RequestHash).IsRequired().HasMaxLength(256);
+            entity.Property(e => e.Status).IsRequired().HasConversion<int>();
+            entity.Property(e => e.ResponsePayload).HasMaxLength(4000);
+            entity.Property(e => e.ExpiresAt).IsRequired();
+            entity.Property(e => e.CompletedAt);
+
+            entity.HasIndex(e => new { e.Key, e.OperationType })
+                .IsUnique()
+                .HasDatabaseName("IX_IdempotencyKeys_Key_OperationType");
+            entity.HasIndex(e => new { e.NormalizedEmail, e.OperationType, e.CreatedAt })
+                .HasDatabaseName("IX_IdempotencyKeys_Email_Operation_CreatedAt");
         });
     }
 

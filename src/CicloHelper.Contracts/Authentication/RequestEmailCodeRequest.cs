@@ -5,4 +5,6 @@ namespace CicloHelper.Contracts.Authentication;
 /// </summary>
 public sealed record RequestEmailCodeRequest(
     string Email,
-    AltchaPayload? Altcha = null);
+    AltchaPayload? Altcha = null,
+    string? IdempotencyKey = null,
+    string? RequestHash = null);

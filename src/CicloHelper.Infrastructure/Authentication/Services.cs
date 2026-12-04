@@ -7,6 +7,10 @@ using Microsoft.Extensions.Logging;
 using Resend;
 using System.Security.Cryptography;
 
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace CicloHelper.Infrastructure.Authentication;
 
 public sealed class EmailVerificationCodeRepository : IEmailVerificationCodeRepository
@@ -57,6 +61,34 @@ public sealed class EmailVerificationCodeRepository : IEmailVerificationCodeRepo
         return await _context.EmailVerificationCodes
             .Where(c => c.NormalizedEmail == normalizedEmail && c.CreatedAt >= since)
             .CountAsync(cancellationToken);
+    }
+}
+
+public sealed class IdempotencyKeyRepository : IIdempotencyKeyRepository
+{
+    private readonly ApplicationDbContext _context;
+
+    public IdempotencyKeyRepository(ApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<CicloHelper.Domain.Authentication.IdempotencyKey?> GetByKeyAndOperationAsync(string key, string operationType, CancellationToken cancellationToken = default)
+    {
+        return await _context.IdempotencyKeys
+            .FirstOrDefaultAsync(k => k.Key == key && k.OperationType == operationType, cancellationToken);
+    }
+
+    public async Task AddAsync(CicloHelper.Domain.Authentication.IdempotencyKey idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        _context.IdempotencyKeys.Add(idempotencyKey);
+        await Task.CompletedTask;
+    }
+
+    public async Task UpdateAsync(CicloHelper.Domain.Authentication.IdempotencyKey idempotencyKey, CancellationToken cancellationToken = default)
+    {
+        _context.IdempotencyKeys.Update(idempotencyKey);
+        await Task.CompletedTask;
     }
 }
 
@@ -302,5 +334,123 @@ public sealed class UnitOfWork : IUnitOfWork
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         return _context.SaveChangesAsync(cancellationToken);
+    }
+}
+
+public sealed class CleanupService : ICleanupService
+{
+    private readonly ApplicationDbContext _context;
+    private readonly ILogger<CleanupService> _logger;
+
+    public CleanupService(ApplicationDbContext context, ILogger<CleanupService> logger)
+    {
+        _context = context;
+        _logger = logger;
+    }
+
+    public async Task CleanupExpiredCodesAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        // Delete codes older than 30 days (expired, used, or invalidated)
+        var cutoff = now.AddDays(-30);
+
+        var codesToDelete = await _context.EmailVerificationCodes
+            .Where(c => (c.ExpiresAtUtc < now || c.UsedAtUtc != null || c.InvalidatedAtUtc != null)
+                && c.CreatedAt < cutoff
+                && !c.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        if (codesToDelete.Count > 0)
+        {
+            foreach (var code in codesToDelete)
+            {
+                code.SoftDelete();
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Cleaned up {Count} expired email verification codes", codesToDelete.Count);
+        }
+    }
+
+    public async Task CleanupExpiredIdempotencyKeysAsync(CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        // Delete idempotency keys older than 2 hours (expired or completed/failed)
+        var cutoff = now.AddHours(-2);
+
+        var keysToDelete = await _context.IdempotencyKeys
+            .Where(k => (k.ExpiresAt < now || k.Status != IdempotencyStatus.Pending)
+                && k.CreatedAt < cutoff
+                && !k.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        if (keysToDelete.Count > 0)
+        {
+            foreach (var key in keysToDelete)
+            {
+                key.SoftDelete();
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Cleaned up {Count} expired idempotency keys", keysToDelete.Count);
+        }
+    }
+}
+
+public sealed class CleanupBackgroundService : BackgroundService
+{
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<CleanupBackgroundService> _logger;
+    private readonly TimeSpan _interval = TimeSpan.FromHours(1);
+
+    public CleanupBackgroundService(IServiceProvider serviceProvider, ILogger<CleanupBackgroundService> logger)
+    {
+        _serviceProvider = serviceProvider;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("Cleanup background service started");
+
+        // Run immediately on startup
+        await RunCleanupAsync(stoppingToken);
+
+        using var timer = new PeriodicTimer(_interval);
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await timer.WaitForNextTickAsync(stoppingToken);
+                await RunCleanupAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in cleanup background service");
+            }
+        }
+
+        _logger.LogInformation("Cleanup background service stopped");
+    }
+
+    private async Task RunCleanupAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var cleanupService = scope.ServiceProvider.GetRequiredService<ICleanupService>();
+
+        try
+        {
+            await cleanupService.CleanupExpiredCodesAsync(cancellationToken);
+            await cleanupService.CleanupExpiredIdempotencyKeysAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during cleanup execution");
+        }
     }
 }

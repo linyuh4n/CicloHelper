@@ -1,19 +1,21 @@
-
 import { useState, useCallback } from "react";
 import { LoginForm } from "./LoginForm";
 import { CodeVerificationForm } from "./CodeVerificationForm";
+import { useNavigate } from "react-router-dom";
 
 type LoginStep = "email" | "code";
 
 export interface LoginScreenProps {
   onClose?: () => void;
+  onSuccess?: () => void;
 }
 
-export function LoginScreen({ onClose }: LoginScreenProps) {
+export function LoginScreen({ onClose, onSuccess }: LoginScreenProps) {
   const [step, setStep] = useState<LoginStep>("email");
   const [maskedEmail, setMaskedEmail] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [email, setEmail] = useState("");
+  const navigate = useNavigate();
 
   const handleCodeSent = useCallback((email: string, cooldown: number) => {
     setMaskedEmail(email);
@@ -23,8 +25,9 @@ export function LoginScreen({ onClose }: LoginScreenProps) {
   }, []);
 
   const handleCodeVerified = useCallback(() => {
-    window.location.href = "/dashboard";
-  }, []);
+    navigate("/dashboard", { replace: true });
+    onSuccess?.();
+  }, [navigate, onSuccess]);
 
   const handleBackToEmail = useCallback(() => {
     setStep("email");

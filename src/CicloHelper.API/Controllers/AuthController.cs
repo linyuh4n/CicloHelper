@@ -48,7 +48,6 @@ public sealed class AuthController : ControllerBase
     [HttpGet("altcha/challenge")]
     [ProducesResponseType<ContractsAltchaChallengeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ContractsAltchaChallengeResponse>> GetAltchaChallenge(CancellationToken cancellationToken)
     {
         var challenge = await _altchaService.GenerateChallengeAsync(cancellationToken);
@@ -74,10 +73,12 @@ public sealed class AuthController : ControllerBase
     [HttpPost("email/request-code")]
     [ProducesResponseType<ContractsRequestEmailCodeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ContractsRequestEmailCodeResponse>> RequestEmailCode(
         [FromBody] ContractsRequestEmailCodeRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken cancellationToken)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -85,29 +86,41 @@ public sealed class AuthController : ControllerBase
         var command = new RequestEmailCodeCommand(
             request.Email,
             request.Altcha,
-            ipAddress);
+            ipAddress,
+            idempotencyKey,
+            request.RequestHash);
 
         var result = await _mediator.Send(command, cancellationToken);
 
         if (result.IsSuccess)
         {
+            // Add Idempotency-Replay header if this was a replay (set on Response directly)
+            if (!string.IsNullOrWhiteSpace(idempotencyKey))
+            {
+                Response.Headers["Idempotency-Replay"] = "true";
+            }
+            
             return Ok(result.Value);
         }
 
+        var statusCode = result.Error?.Code switch
+        {
+            "AUTH.INVALID_EMAIL" => StatusCodes.Status400BadRequest,
+            "AUTH.TOO_MANY_REQUESTS" => StatusCodes.Status429TooManyRequests,
+            "AUTH.ALTCHA_REQUIRED" => StatusCodes.Status400BadRequest,
+            "AUTH.ALTCHA_EXPIRED" => StatusCodes.Status400BadRequest,
+            "AUTH.ALTCHA_INVALID_SIGNATURE" => StatusCodes.Status400BadRequest,
+            "AUTH.ALTCHA_INVALID_SOLUTION" => StatusCodes.Status400BadRequest,
+            "AUTH.ALTCHA_INVALID" => StatusCodes.Status400BadRequest,
+            "AUTH.ALTCHA_VALIDATION_ERROR" => StatusCodes.Status500InternalServerError,
+            "AUTH.IDEMPOTENCY_CONFLICT" => StatusCodes.Status409Conflict,
+            "AUTH.IDEMPOTENCY_PENDING" => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status500InternalServerError
+        };
+
         return Problem(
             detail: result.Error?.Message ?? "Unknown error",
-            statusCode: result.Error?.Code switch
-            {
-                "AUTH.INVALID_EMAIL" => StatusCodes.Status400BadRequest,
-                "AUTH.TOO_MANY_REQUESTS" => StatusCodes.Status429TooManyRequests,
-                "AUTH.ALTCHA_REQUIRED" => StatusCodes.Status400BadRequest,
-                "AUTH.ALTCHA_EXPIRED" => StatusCodes.Status400BadRequest,
-                "AUTH.ALTCHA_INVALID_SIGNATURE" => StatusCodes.Status400BadRequest,
-                "AUTH.ALTCHA_INVALID_SOLUTION" => StatusCodes.Status400BadRequest,
-                "AUTH.ALTCHA_INVALID" => StatusCodes.Status400BadRequest,
-                "AUTH.ALTCHA_VALIDATION_ERROR" => StatusCodes.Status500InternalServerError,
-                _ => StatusCodes.Status500InternalServerError
-            },
+            statusCode: statusCode,
             instance: HttpContext.Request.Path);
     }
 

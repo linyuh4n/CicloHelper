@@ -99,3 +99,50 @@ Ao concluir uma tarefa, informe:
 - Migrations e impacto de dados.
 - Riscos, limitações e pendências.
 - Aprovações humanas ainda necessárias.
+
+
+## Edição de arquivos (obrigatório)
+
+Ambiente: Windows + PowerShell 7. Python NÃO está instalado.
+
+### Regra principal
+- Não escreva ou edite arquivos de código via shell (`Set-Content`, `Add-Content`,
+  `AppendAllText`, here-strings, `echo >`, `cmd`, `pwsh -Command`, `powershell -Command` aninhado).
+  Aspas, `$`, `@` e `^` do C# são corrompidos pelo escaping. Arquivos gerados por CLIs oficiais (dotnet ef, dotnet new, npm) e git mv são permitidos.
+- SEMPRE use a ferramenta `apply_patch` para criar, editar ou apagar arquivos.
+- Use o shell somente para ler, buscar, compilar, testar e rodar git.
+
+### Formato do apply_patch (caminhos relativos à raiz do repo)
+
+Editar:
+*** Begin Patch
+*** Update File: src/Foo/Bar.cs
+@@ trecho de contexto único (ex.: assinatura do método)
+ linha de contexto sem alteração
+-linha removida
++linha adicionada
+ linha de contexto sem alteração
+*** End Patch
+
+Criar:
+*** Begin Patch
+*** Add File: src/Foo/Novo.cs
++primeira linha
++segunda linha
+*** End Patch
+
+Regras: toda linha de conteúdo começa com ` `, `-` ou `+`; em Add File toda linha começa com `+`;
+inclua 3 linhas de contexto antes e depois da mudança.
+
+### Estratégia
+- Prefira patches pequenos e cirúrgicos a reescrever o arquivo inteiro.
+- Não apague um arquivo para recriá-lo. Se precisar substituir tudo, use um único patch
+  (`Delete File` + `Add File`) ou vários hunks em `Update File`.
+- Se um patch falhar, leia o erro, releia o trecho atual do arquivo e corrija o hunk.
+  Não troque de ferramenta.
+
+### Limite de tentativas
+- Se a mesma operação de escrita falhar 2 vezes, PARE e me diga o erro.
+  Não tente abordagens alternativas (scripts temporários, apps console, dotnet script, etc.).
+- Antes de qualquer abordagem nova, verifique se a ferramenta existe (`Get-Command`).
+- Para desfazer um estrago, use `git diff` e `git checkout -- <arquivo>`. Não reescreva de memória.

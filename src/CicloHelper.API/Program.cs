@@ -78,6 +78,9 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Cleanup background service
+builder.Services.AddHostedService<CicloHelper.Infrastructure.Authentication.CleanupBackgroundService>();
+
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<ValidationFilter>();
