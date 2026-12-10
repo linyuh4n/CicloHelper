@@ -34,6 +34,11 @@ export class MenstrualTrackingPage {
     await expect(this.pageTitle).toBeVisible({ timeout: 10000 });
   }
 
+  async gotoWithPage(page: Page) {
+    await page.goto('/menstrual-tracking');
+    await expect(page.getByRole('heading', { name: 'Acompanhamento Menstrual' })).toBeVisible({ timeout: 10000 });
+  }
+
   async openCreateForm() {
     await this.createButton.click();
     await expect(this.createForm).toBeVisible();
