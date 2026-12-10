@@ -2,6 +2,7 @@ using CicloHelper.API.Middleware;
 using CicloHelper.Application;
 using CicloHelper.Infrastructure;
 using CicloHelper.Infrastructure.Persistence;
+using CicloHelper.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -134,7 +135,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("Development", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://localhost:5173")
+         policy.WithOrigins("http://localhost:5173", "https://localhost:5173", "http://localhost:8082", "https://localhost:8082")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -229,6 +230,12 @@ else
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
+
+    // Register test email endpoints (Development only)
+    if (app.Environment.IsDevelopment())
+    {
+        app.MapTestEmailEndpoints(app.Environment);
+    }
 
 // Endpoint raiz simples para info da API
 app.MapGet("/", () => Results.Json(new

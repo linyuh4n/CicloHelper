@@ -3,7 +3,6 @@ import { generateTestEmail } from './utils/helpers';
 
 test.describe('Autenticação - Login por e-mail', () => {
   test.beforeEach(async ({ page }) => {
-    // Ensure we start from home page
     await page.goto('/');
   });
 
@@ -18,23 +17,25 @@ test.describe('Autenticação - Login por e-mail', () => {
   test('Deve validar formato de e-mail', async ({ loginPage }) => {
     await loginPage.goto();
     await loginPage.fillEmail('email-invalido');
-    await loginPage.clickSendCode();
+    await loginPage.emailInput.blur();
     await loginPage.expectErrorMessage('Formato de e-mail inválido');
   });
 
   test('Deve exigir preenchimento do e-mail', async ({ loginPage }) => {
     await loginPage.goto();
-    await loginPage.clickSendCode();
-    await loginPage.expectErrorMessage('Formato de e-mail inválido');
+    await loginPage.emailInput.focus();
+    await loginPage.emailInput.blur();
+    await loginPage.expectErrorMessage('Informe seu endereço de e-mail');
   });
 
   test('Deve prevenir múltiplos envios durante carregamento', async ({ loginPage }) => {
     await loginPage.goto();
     await loginPage.fillEmail(generateTestEmail());
-    await loginPage.clickSendCode();
+    await loginPage.emailInput.blur();
+    await loginPage.emailInput.press('Enter');
     await loginPage.expectLoading();
-    // Button should be disabled during loading
-    await expect(loginPage.sendCodeButton).toBeDisabled();
+    const sendingButton = loginPage.page.getByRole('button', { name: 'Enviando...' });
+    await expect(sendingButton).toBeDisabled();
   });
 
   test.describe('Fluxo com código válido (simulado)', () => {
@@ -42,9 +43,9 @@ test.describe('Autenticação - Login por e-mail', () => {
 
     test('Deve navegar para etapa de código após solicitação', async ({ page, loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
-      // Should transition to code step (even if email fails in test env)
       await loginPage.expectOnCodeStep();
       await expect(loginPage.codeInputs[0]).toBeVisible();
       await expect(loginPage.verifyButton).toBeVisible();
@@ -53,6 +54,7 @@ test.describe('Autenticação - Login por e-mail', () => {
 
     test('Deve permitir voltar para etapa de e-mail', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
       await loginPage.clickBackToEmail();
@@ -61,25 +63,25 @@ test.describe('Autenticação - Login por e-mail', () => {
 
     test('Deve validar código de 6 dígitos', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
-      await loginPage.fillCode('12345'); // Only 5 digits
-      // Verify button should be disabled
+      await loginPage.fillCode('12345');
       await expect(loginPage.verifyButton).toBeDisabled();
     });
 
-    test('Deve auto-submit ao colar 6 dígitos', async ({ loginPage }) => {
+    test('Deve aceitar 6 dígitos no formulário de código', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
-      // This test would need a real code to fully verify
-      // Just verify the inputs accept 6 digits
       await loginPage.fillCode('123456');
       await expect(loginPage.codeInputs[5]).toHaveValue('6');
     });
 
     test('Deve mostrar cooldown de reenvio', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
       await loginPage.expectResendCooldown(60);
@@ -89,6 +91,8 @@ test.describe('Autenticação - Login por e-mail', () => {
   test.describe('Acessibilidade e navegação por teclado', () => {
     test('Deve navegar por Tab entre campos', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.fillEmail(generateTestEmail());
+      await loginPage.emailInput.blur();
       await loginPage.emailInput.focus();
       await loginPage.page.keyboard.press('Tab');
       await expect(loginPage.sendCodeButton).toBeFocused();
@@ -96,6 +100,7 @@ test.describe('Autenticação - Login por e-mail', () => {
 
     test('Deve navegar entre inputs de código com setas', async ({ loginPage }) => {
       await loginPage.goto();
+      await loginPage.page.waitForTimeout(1000);
       const testEmail = generateTestEmail();
       await loginPage.requestCode(testEmail);
       await loginPage.codeInputs[0].focus();

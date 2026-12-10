@@ -39,6 +39,7 @@ services:
       Auth__CodeHashPepper: ${AUTH_CODE_HASH_PEPPER}
       Altcha__HmacKey: ${ALTCHA_HMAC_KEY}
       Auth__UseCaptcha: ${AUTH_USE_CAPTCHA}
+      DEV_EMAIL_ALLOWLIST: ${DEV_EMAIL_ALLOWLIST}
     ports:
       - "8081:8080"
     depends_on:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Navigate, BrowserRouter, Routes, Route } from 'react-router-dom';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { MenstrualTrackingScreen } from './components/menstrual/MenstrualTrackingScreen';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import './App.css';
 
 interface HealthResponse {
@@ -19,6 +19,46 @@ interface User {
   id: string;
   email: string;
   displayName?: string;
+}
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://localhost:7001';
+        const response = await fetch(apiBaseUrl + '/api/v1/auth/session', {
+          method: 'GET',
+          credentials: 'include',
+        });
+        if (response.ok) {
+          const userData = await response.json();
+          setUser(userData);
+        }
+      } catch {
+        // Not authenticated
+      } finally {
+        setCheckingAuth(false);
+      }
+    };
+    checkAuth();
+  }, []);
+
+  if (checkingAuth) {
+    return (
+      <div className='flex items-center justify-center h-64'>
+        <div className='animate-spin rounded-full h-8 w-8 border-4 border-primary border-t-transparent'></div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/" replace state={{ from: window.location.pathname }} />;
+  }
+
+  return <>{children}</>;
 }
 
 function App() {
@@ -73,53 +113,76 @@ function App() {
     checkAuth();
   }, []);
 
+  const handleLogout = () => {
+    setUser(null);
+    checkAuth();
+  };
+
   return (
     <BrowserRouter>
-      <div className='min-h-screen bg-gray-50'>
-        <header className='border-b border-gray-200 bg-white'>
+      <div className='min-h-screen bg-gray-50 overflow-x-hidden'>
+        <header className='border-b border-gray-200 bg-white overflow-x-hidden'>
           <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
-            <div className='flex items-center justify-between h-16'>
-              <div className='flex items-center gap-3'>
-                <div className='w-10 h-10 rounded-xl bg-primary flex items-center justify-center'>
+            <div className='flex items-center justify-between h-16 flex-wrap gap-4'>
+              <div className='flex items-center gap-3 flex-shrink-0'>
+                <div className='w-10 h-10 rounded-xl bg-primary flex items-center justify-center flex-shrink-0'>
                   <svg className='w-6 h-6 text-white' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                     <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' />
                   </svg>
                 </div>
-                <span className='text-xl font-bold text-gray-900'>CicloHelper</span>
+                <span className='text-xl font-bold text-gray-900 hidden sm:inline'>CicloHelper</span>
               </div>
-              <nav className='flex items-center gap-4'>
-                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors'>
+              <nav className='flex items-center gap-4 flex-wrap justify-end w-full sm:w-auto hidden md:flex'>
+                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors whitespace-nowrap'>
                   Funcionalidades
                 </a>
-                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors'>
+                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors whitespace-nowrap'>
                   Preços
                 </a>
-                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors'>
+                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors whitespace-nowrap'>
                   Roadmap
                 </a>
-                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors'>
+                <a href='#' className='text-sm font-medium text-gray-700 hover:text-primary transition-colors whitespace-nowrap'>
                   Changelog
                 </a>
                 {checkingAuth ? (
                   <div className='w-20 h-10 animate-pulse bg-gray-200 rounded' />
                 ) : user ? (
-                  <div className='flex items-center gap-3'>
-                    <span className='text-sm text-gray-700'>{user.displayName || user.email}</span>
-                    <button onClick={() => { setUser(null); }} className='btn-ghost text-sm'>
+                  <div className='flex items-center gap-3 flex-shrink-0'>
+                    <span className='text-sm text-gray-700 hidden sm:inline'>{user.displayName || user.email}</span>
+                    <button onClick={handleLogout} className='btn-ghost text-sm whitespace-nowrap'>
                       Sair
                     </button>
                   </div>
                 ) : (
-                  <button onClick={() => setShowLogin(true)} className='btn-primary'>
+                  <button onClick={() => setShowLogin(true)} className='btn-primary whitespace-nowrap'>
                     Entrar
                   </button>
                 )}
               </nav>
+              {/* Mobile user menu - only show login/logout on mobile */}
+              <div className='flex items-center gap-2 md:hidden'>
+                {checkingAuth ? (
+                  <div className='w-10 h-10 animate-pulse bg-gray-200 rounded' />
+                ) : user ? (
+                  <button onClick={handleLogout} className='btn-ghost text-sm p-2' aria-label="Sair">
+                    <svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                      <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013-3v1' />
+                    </svg>
+                  </button>
+                ) : (
+                  <button onClick={() => setShowLogin(true)} className='btn-primary p-2' aria-label="Entrar">
+                    <svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                      <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013-3v1' />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </header>
 
-        <main className='flex-1 py-12 px-4 sm:px-6 lg:px-8'>
+        <main className='flex-1 py-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden'>
           {showLogin ? (
             <LoginScreen onClose={() => setShowLogin(false)} onSuccess={() => { checkAuth(); setShowLogin(false); }} />
           ) : checkingAuth ? (
@@ -129,18 +192,32 @@ function App() {
           ) : (
             <Routes>
               <Route path='/' element={<HomePage health={health} loading={loading} error={error} />} />
-              <Route path='/dashboard' element={<DashboardLayout />} />
-              <Route path='/menstrual-tracking' element={<MenstrualTrackingScreen />} />
+              <Route
+                path='/dashboard'
+                element={
+                  <ProtectedRoute>
+                    <DashboardLayout />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path='/menstrual-tracking'
+                element={
+                  <ProtectedRoute>
+                    <MenstrualTrackingScreen />
+                  </ProtectedRoute>
+                }
+              />
             </Routes>
           )}
         </main>
 
-        <footer className='border-t border-gray-200 bg-white'>
-          <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12'>
-            <div className='grid grid-cols-1 md:grid-cols-4 gap-8'>
-              <div>
+        <footer className='border-t border-gray-200 bg-white overflow-x-hidden'>
+          <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 overflow-x-hidden'>
+            <div className='grid grid-cols-1 md:grid-cols-4 gap-8 min-w-0'>
+              <div className='min-w-0'>
                 <div className='flex items-center gap-3 mb-4'>
-                  <div className='w-10 h-10 rounded-xl bg-primary flex items-center justify-center'>
+                  <div className='w-10 h-10 rounded-xl bg-primary flex items-center justify-center flex-shrink-0'>
                     <svg className='w-6 h-6 text-white' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                       <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' />
                     </svg>
@@ -151,7 +228,7 @@ function App() {
                   Acompanhamento menstrual inteligente com privacidade e segurança.
                 </p>
               </div>
-              <div>
+              <div className='min-w-0'>
                 <h4 className='font-semibold text-gray-900 mb-4'>Produto</h4>
                 <ul className='space-y-2 text-sm text-gray-600'>
                   <li><a href='#' className='hover:text-primary transition-colors'>Funcionalidades</a></li>
@@ -160,7 +237,7 @@ function App() {
                   <li><a href='#' className='hover:text-primary transition-colors'>Changelog</a></li>
                 </ul>
               </div>
-              <div>
+              <div className='min-w-0'>
                 <h4 className='font-semibold text-gray-900 mb-4'>Empresa</h4>
                 <ul className='space-y-2 text-sm text-gray-600'>
                   <li><a href='#' className='hover:text-primary transition-colors'>Sobre</a></li>
@@ -169,7 +246,7 @@ function App() {
                   <li><a href='#' className='hover:text-primary transition-colors'>Contato</a></li>
                 </ul>
               </div>
-              <div>
+              <div className='min-w-0'>
                 <h4 className='font-semibold text-gray-900 mb-4'>Legal</h4>
                 <ul className='space-y-2 text-sm text-gray-600'>
                   <li><a href='#' className='hover:text-primary transition-colors'>Privacidade</a></li>

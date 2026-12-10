@@ -16,6 +16,7 @@ RESPONSABILIDADES
 - Idempotência, concorrência, rate limiting e observabilidade quando aplicável.
 - Testes unitários e de integração do backend.
 - Documentação técnica do comportamento implementado.
+- Correção de bugs do backend
 
 SEGURANÇA
 - Nunca confiar em UserId/role/permissões do cliente.

@@ -14,12 +14,11 @@ export function LoginScreen({ onClose, onSuccess }: LoginScreenProps) {
   const [step, setStep] = useState<LoginStep>("email");
   const [maskedEmail, setMaskedEmail] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [email, setEmail] = useState("");
+  const [storedEmail, setStoredEmail] = useState(""); // Store the real email for verification
   const navigate = useNavigate();
 
-  const handleCodeSent = useCallback((email: string, cooldown: number) => {
-    setMaskedEmail(email);
-    setEmail(email);
+  const handleCodeSent = useCallback((maskedEmail: string, cooldown: number) => {
+    setMaskedEmail(maskedEmail);
     setResendCooldown(cooldown);
     setStep("code");
   }, []);
@@ -33,7 +32,7 @@ export function LoginScreen({ onClose, onSuccess }: LoginScreenProps) {
     setStep("email");
     setMaskedEmail("");
     setResendCooldown(0);
-    setEmail("");
+    setStoredEmail("");
   }, []);
 
   const handleResend = useCallback(() => {
@@ -55,7 +54,11 @@ export function LoginScreen({ onClose, onSuccess }: LoginScreenProps) {
       </div>
 
       <div className="bg-white py-8 px-6 shadow-sm rounded-2xl border border-gray-100 relative">
-        {step === "email" ? (<LoginForm onCodeSent={handleCodeSent} onError={handleError} />) : (<CodeVerificationForm email={email} maskedEmail={maskedEmail} resendCooldownSeconds={resendCooldown} onVerified={handleCodeVerified} onBackToEmail={handleBackToEmail} onResend={handleResend} onError={handleError} />)}
+        {step === "email" ? (
+          <LoginForm onCodeSent={(realEmail, masked, cooldown) => { setStoredEmail(realEmail); handleCodeSent(masked, cooldown); }} onError={handleError} />
+        ) : (
+          <CodeVerificationForm email={storedEmail} maskedEmail={maskedEmail} resendCooldownSeconds={resendCooldown} onVerified={handleCodeVerified} onBackToEmail={handleBackToEmail} onResend={handleResend} onError={handleError} />
+        )}
       </div>
 
       <p className="text-center text-sm text-gray-500">Ao continuar, você concorda com nossos <a href="#" className="text-primary hover:underline">Termos de Uso</a> e <a href="#" className="text-primary hover:underline">Política de Privacidade</a>.</p>

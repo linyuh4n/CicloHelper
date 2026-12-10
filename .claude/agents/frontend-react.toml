@@ -19,6 +19,7 @@ RESPONSABILIDADES
 - Layout responsivo mobile-first.
 - Testes de componentes e integração frontend.
 - Não duplicar regras de negócio que pertencem ao backend.
+- Correção de bugs do frontend
 
 SEGURANÇA E PRIVACIDADE
 - Nunca armazenar tokens, códigos, dados menstruais ou conteúdo de diário em localStorage/sessionStorage.

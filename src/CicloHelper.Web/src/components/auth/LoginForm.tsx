@@ -3,7 +3,7 @@ import { AltchaWidget, type AltchaPayload, type AltchaChallengeData } from "./Al
 import { api } from "../../infrastructure/api";
 
 export interface LoginFormProps {
-  onCodeSent: (maskedEmail: string, resendCooldownSeconds: number) => void;
+  onCodeSent: (realEmail: string, maskedEmail: string, resendCooldownSeconds: number) => void;
   onError: (error: string) => void;
 }
 
@@ -65,9 +65,9 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     const loadConfig = async () => {
       try {
         const response = await api.get<{ useCaptcha: boolean }>("/api/v1/auth/captcha-config");
-        setUseCaptcha(response.useCaptcha ?? false); // Default to false for local dev
+        setUseCaptcha(response.useCaptcha ?? false);
       } catch {
-        setUseCaptcha(false); // Default to false if API fails
+        setUseCaptcha(false);
       } finally {
         setIsLoadingConfig(false);
       }
@@ -85,7 +85,6 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     try {
       const response = await api.get<{ challenge: string | null; salt: string | null; algorithm: string | null; signature: string | null; maxNumber: number | null; expiresAt: number | null }>("/api/v1/auth/altcha/challenge");
 
-      // API returns null fields when CAPTCHA is disabled
       if (!response.challenge) {
         setChallenge(null);
         return;
@@ -115,9 +114,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     }
   }, [isLoadingChallenge, useCaptcha, isLoadingConfig, onError]);
 
-  // Fetch challenge only when email is valid AND captcha is enabled
   useEffect(() => {
-    // Don't fetch challenge while config is loading or captcha is disabled
     if (isLoadingConfig || !useCaptcha) {
       setChallenge(null);
       return;
@@ -148,9 +145,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     altchaPayloadRef.current = null;
   }, []);
 
-  const handleSubmit = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const requestCode = useCallback(async () => {
     if (!validateEmail(email)) return;
     if (useCaptcha && isLoadingConfig) {
       setAltchaError("Configuração de segurança carregando. Aguarde um momento.");
@@ -185,7 +180,7 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
       altchaPayloadRef.current = null;
       setResendCooldown(response.resendCooldownSeconds);
       setCanResend(false);
-      onCodeSent(response.maskedEmail, response.resendCooldownSeconds);
+      onCodeSent(email.trim().toLowerCase(), response.maskedEmail, response.resendCooldownSeconds);
     } catch (err) {
       const error = err as { status?: number; detail?: string; message?: string };
       const detail = error.detail || error.message || "Erro ao enviar código.";
@@ -204,12 +199,18 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     }
   }, [email, challenge, validateEmail, onCodeSent, onError, useCaptcha]);
 
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    await requestCode();
+  }, [requestCode]);
+
   const handleResend = useCallback(async () => {
     if (!canResend || isSubmitting) return;
     setChallenge(null);
     setCanResend(false);
     altchaPayloadRef.current = null;
-  }, [canResend, isSubmitting]);
+    await requestCode();
+  }, [canResend, isSubmitting, requestCode]);
 
   const handleEmailChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -218,7 +219,6 @@ export function LoginForm({ onCodeSent, onError }: LoginFormProps) {
     if (submitError) setSubmitError(null);
   }, [emailError, validateEmail, submitError]);
 
-  // Memoize form validity to avoid calling validateEmail during render
   const isFormValid = useMemo(() =>
     email.trim() && checkEmailValid(email) && (!useCaptcha || challenge) && !isSubmitting && !isLoadingChallenge && !isLoadingConfig,
     [email, challenge, useCaptcha, isSubmitting, isLoadingChallenge, isLoadingConfig, checkEmailValid]
